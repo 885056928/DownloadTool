@@ -1,0 +1,4 @@
+<Solution>
+  <Project Path="DownloadTool/DownloadTool.csproj" />
+  <Project Path="DownloadTool.Tests/DownloadTool.Tests.csproj" />
+</Solution>

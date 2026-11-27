@@ -1,0 +1,119 @@
+using System.ComponentModel;
+using System.IO;
+using System.Net.Sockets;
+using System.Security.Cryptography;
+using System.Windows;
+using System.Windows.Threading;
+using DownloadTool.Services;
+using DownloadTool.ViewModels;
+
+namespace DownloadTool;
+
+public partial class App : Application
+{
+    private static readonly string AppDataFolder =
+        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "DownloadTool");
+
+    private readonly HttpDownloadService _downloader = new();
+    private MainWindowViewModel? _viewModel;
+    private AriaRpcServer? _rpcServer;
+    private Task _rpcStart = Task.CompletedTask;
+    private bool _closing;
+    private bool _readyToClose;
+
+    protected override void OnStartup(StartupEventArgs e)
+    {
+        base.OnStartup(e);
+
+        var settings = new DownloadSettingsStore(Path.Combine(AppDataFolder, "download-settings.json"));
+        var model = new MainWindowViewModel(_downloader, settings);
+        _viewModel = model;
+        var window = new MainWindow { DataContext = model };
+        MainWindow = window;
+        window.Closing += OnMainWindowClosing;
+        window.Show();
+        _rpcStart = StartRpcAsync(model);
+    }
+
+    private async Task StartRpcAsync(MainWindowViewModel viewModel)
+    {
+        string secret;
+        try
+        {
+            secret = ReadOrCreateRpcSecret();
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        {
+            viewModel.SetRpcUnavailable("RPC 密钥读写失败");
+            return;
+        }
+
+        var server = new AriaRpcServer(secret, request =>
+            Dispatcher.InvokeAsync(() => viewModel.Enqueue(request)).Task);
+        try
+        {
+            await server.StartAsync(AriaRpcServer.DefaultPort);
+            _rpcServer = server;
+            viewModel.SetRpcReady(secret);
+        }
+        catch (Exception error) when (error is IOException or SocketException)
+        {
+            viewModel.SetRpcUnavailable($"RPC 无法监听端口 {AriaRpcServer.DefaultPort}");
+        }
+    }
+
+    private static string ReadOrCreateRpcSecret()
+    {
+        Directory.CreateDirectory(AppDataFolder);
+        string path = Path.Combine(AppDataFolder, "rpc-secret.txt");
+        if (File.Exists(path))
+        {
+            string secret = File.ReadAllText(path).Trim();
+            if (secret.Length != 64 || !secret.All(Uri.IsHexDigit))
+            {
+                throw new IOException("RPC 密钥文件内容无效。");
+            }
+            return secret;
+        }
+
+        // 复用每个 Windows 用户的随机密钥，避免每次启动都重新配置 FerryLink。
+        string newSecret = Convert.ToHexString(RandomNumberGenerator.GetBytes(32));
+        using var stream = new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.None);
+        using var writer = new StreamWriter(stream);
+        writer.Write(newSecret);
+        return newSecret;
+    }
+
+    private async void OnMainWindowClosing(object? sender, CancelEventArgs e)
+    {
+        if (_readyToClose)
+        {
+            return;
+        }
+
+        e.Cancel = true;
+        if (_closing)
+        {
+            return;
+        }
+        _closing = true;
+
+        // 等待下载流释放和临时文件清理，避免同步阻塞 WPF 调度线程。
+        await Dispatcher.Yield();
+        try
+        {
+            await _viewModel!.StopAsync();
+            await _rpcStart;
+            if (_rpcServer is not null)
+            {
+                await _rpcServer.DisposeAsync();
+            }
+        }
+        finally
+        {
+            _downloader.Dispose();
+            _readyToClose = true;
+            MainWindow.Close();
+        }
+    }
+}
