@@ -11,7 +11,7 @@ h1 { margin: 0; font-size: 18px; line-height: 1.25; }
 p { margin: 0; }
 header p, .hint { color: #4b6273; font-size: 12px; }
 
-form {
+form, .automatic-downloads {
     display: grid;
     gap: 8px;
     padding: 12px;
@@ -21,8 +21,8 @@ form {
 }
 
 label { font-weight: 600; }
-input, button { min-height: 34px; box-sizing: border-box; border-radius: 5px; font: inherit; }
-input { width: 100%; border: 1px solid #9eb2bf; padding: 5px 8px; color: inherit; }
+input[type="password"], button { min-height: 34px; box-sizing: border-box; border-radius: 5px; font: inherit; }
+input[type="password"] { width: 100%; border: 1px solid #9eb2bf; padding: 5px 8px; color: inherit; }
 button { border: 0; padding: 5px 10px; background: #086a60; color: #fff; font-weight: 600; cursor: pointer; }
 button:disabled { opacity: .65; cursor: default; }
 input:focus-visible, button:focus-visible { outline: 2px solid #086a60; outline-offset: 2px; }
@@ -30,3 +30,6 @@ input:focus-visible, button:focus-visible { outline: 2px solid #086a60; outline-
 .status { color: #086a60; overflow-wrap: anywhere; }
 .status.error { color: #a13524; }
 #last-send { margin: 8px 0 0; }
+.automatic-downloads { grid-template-columns: 1fr auto; align-items: center; margin-top: 10px; }
+.automatic-downloads p { grid-column: 1 / -1; }
+.automatic-downloads input { width: 18px; height: 18px; margin: 0; accent-color: #086a60; }

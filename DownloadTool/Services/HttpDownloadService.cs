@@ -23,6 +23,19 @@ internal sealed class HttpDownloadService : IDisposable
         DecompressionMethods.GZip | DecompressionMethods.Deflate | DecompressionMethods.Brotli);
     private readonly HttpClient _rangeClient = CreateClient(DecompressionMethods.None);
 
+    public async Task<bool> CanTakeOverBrowserDownloadAsync(DownloadRequest request, CancellationToken cancellationToken)
+    {
+        if (request.BrowserFileSize is not > 0)
+        {
+            return false;
+        }
+
+        // 只读取响应头，使用不带浏览器会话的 GET 验证同一长度的可下载文件。
+        using var response = await SendAsync(_rangeClient, request, cancellationToken, new RangeHeaderValue(0, 0))
+            .ConfigureAwait(false);
+        return MatchesBrowserFile(request, response);
+    }
+
     public async Task<string> DownloadAsync(
         DownloadRequest request,
         string folder,
@@ -57,6 +70,7 @@ internal sealed class HttpDownloadService : IDisposable
             IsRange(probe, 0, 0, range.Length.Value) &&
             StrongValidator(probe) is { } validator)
         {
+            VerifyBrowserFile(request, probe);
             var (fileName, category) = GetFileDetails(request, probe);
             long length = range.Length.Value;
             Uri resource = probe.RequestMessage?.RequestUri ?? request.Address;
@@ -112,6 +126,7 @@ internal sealed class HttpDownloadService : IDisposable
         {
             throw new IOException("服务器未返回可直接保存的完整文件。");
         }
+        VerifyBrowserFile(request, response);
 
         // 收到可用的完整响应后再放弃旧断点，避免认证或网络故障擦除仍可恢复的分段。
         cancellationToken.ThrowIfCancellationRequested();
@@ -362,6 +377,26 @@ internal sealed class HttpDownloadService : IDisposable
 
     private static bool UsesIdentityEncoding(HttpResponseMessage response) =>
         response.Content.Headers.ContentEncoding.All(value => value.Equals("identity", StringComparison.OrdinalIgnoreCase));
+
+    private static bool MatchesBrowserFile(DownloadRequest request, HttpResponseMessage response)
+    {
+        if (request.BrowserFileSize is not long size || !UsesIdentityEncoding(response) ||
+            response.Content.Headers.ContentType?.MediaType?.ToLowerInvariant() is "text/html" or "application/xhtml+xml")
+        {
+            return false;
+        }
+
+        return (response.StatusCode == HttpStatusCode.OK && response.Content.Headers.ContentLength == size) ||
+            IsRange(response, 0, 0, size);
+    }
+
+    private static void VerifyBrowserFile(DownloadRequest request, HttpResponseMessage response)
+    {
+        if (request.BrowserFileSize.HasValue && !MatchesBrowserFile(request, response))
+        {
+            throw new IOException("服务器文件在浏览器交接后发生变化。");
+        }
+    }
 
     private static RangeConditionHeaderValue? StrongValidator(HttpResponseMessage response)
     {

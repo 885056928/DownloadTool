@@ -48,8 +48,10 @@ public partial class App : Application
             return;
         }
 
-        var server = new AriaRpcServer(secret, request =>
-            Dispatcher.InvokeAsync(() => viewModel.Enqueue(request)).Task);
+        var server = new AriaRpcServer(secret,
+            (request, cancellationToken) =>
+                Dispatcher.InvokeAsync(() => viewModel.Enqueue(request), DispatcherPriority.Normal, cancellationToken).Task,
+            _downloader.CanTakeOverBrowserDownloadAsync);
         try
         {
             await server.StartAsync(AriaRpcServer.DefaultPort);

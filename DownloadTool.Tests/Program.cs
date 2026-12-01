@@ -24,6 +24,8 @@ origin.MapGet("/quark", (HttpRequest request) =>
         ? Results.File(content)
         : Results.StatusCode(412));
 origin.MapGet("/blocked", () => Results.StatusCode(403));
+origin.MapGet("/browser-file", () => Results.File(content, "application/octet-stream", "浏览器下载.txt"));
+origin.MapGet("/browser-login", () => Results.Content(Encoding.UTF8.GetString(content), "text/html", Encoding.UTF8));
 origin.MapGet("/encoded", async (HttpContext context) =>
 {
     context.Response.Headers.ContentEncoding = "gzip";
@@ -41,11 +43,11 @@ string baseUrl = origin.Urls.Single();
 using var client = new HttpClient { Timeout = TimeSpan.FromSeconds(10) };
 using var downloader = new HttpDownloadService();
 var received = new Queue<DownloadRequest>();
-await using var rpc = new AriaRpcServer(token, request =>
+await using var rpc = new AriaRpcServer(token, (request, _) =>
 {
     received.Enqueue(request);
     return Task.FromResult("0123456789abcdef");
-});
+}, downloader.CanTakeOverBrowserDownloadAsync);
 await rpc.StartAsync(0);
 string rpcUrl = rpc.Address + "/jsonrpc";
 
@@ -105,6 +107,31 @@ try
     Require(invalid.RootElement.GetProperty("error").GetProperty("code").GetInt32() == -32602 && received.Count == 0,
         "拒绝非 HTTP(S) 任务");
     Console.WriteLine("PASS RPC 密钥和链接校验");
+
+    using var handedOff = await CallAsync(new
+    {
+        jsonrpc = "2.0", id = 44, method = "downloadtool.addBrowserDownload",
+        @params = new object[] { $"token:{token}", baseUrl + "/browser-file", content.Length }
+    });
+    Require(handedOff.RootElement.GetProperty("result").GetString() == "0123456789abcdef" && received.Count == 1,
+        "能够独立访问文件且大小匹配时才接管浏览器任务");
+    var browserFile = await downloader.DownloadAsync(received.Dequeue(), folder, new ProgressRecorder(_ => { }), default);
+    Require(Path.GetFileName(browserFile) == "浏览器下载.txt" && File.ReadAllBytes(browserFile).SequenceEqual(content),
+        "自动接管保留服务器文件名并完整落盘");
+    File.Delete(browserFile);
+
+    foreach (var (path, length) in new[] { ("/blocked", content.Length), ("/browser-login", content.Length),
+        ("/browser-file", content.Length + 1) })
+    {
+        using var unsupported = await CallAsync(new
+        {
+            jsonrpc = "2.0", id = 45, method = "downloadtool.addBrowserDownload",
+            @params = new object[] { $"token:{token}", baseUrl + path, length }
+        });
+        Require(unsupported.RootElement.TryGetProperty("error", out _) && received.Count == 0,
+            "无权限、登录页和大小不匹配的文件必须留给浏览器");
+    }
+    Console.WriteLine("PASS 浏览器自动接管、文件落盘和拒绝不匹配的响应");
 
     var blocked = DownloadRequest.Create(baseUrl + "/blocked", "blocked.txt");
     try

@@ -5,9 +5,30 @@ export async function checkConnection(key, transport = fetch) {
     if (typeof result?.version !== "string" || !result.version.endsWith("-downloadtool")) {
         throw new Error("本机响应无效，请确认端口 16880 由下载工具使用。");
     }
+    return result;
+}
+
+export async function checkAutomaticDownloadSupport(key) {
+    const { enabledFeatures } = await checkConnection(key);
+    if (!Array.isArray(enabledFeatures) || !enabledFeatures.includes("BrowserAutoHandoff")) {
+        throw new Error("请启动支持自动接管的新版桌面客户端。");
+    }
 }
 
 export async function sendDownload(value, key, transport = fetch) {
+    const address = validateAddress(value);
+    await submitDownload("aria2.addUri", key, [[address]], transport);
+}
+
+export async function sendAutomaticDownload(value, bytes, key, transport = fetch) {
+    const address = validateAddress(value);
+    if (!Number.isSafeInteger(bytes) || bytes <= 0) {
+        throw new Error("自动接管需要已知的文件大小。");
+    }
+    await submitDownload("downloadtool.addBrowserDownload", key, [address, bytes], transport);
+}
+
+function validateAddress(value) {
     const address = typeof value === "string" ? value.trim() : "";
     const parsed = URL.parse(address);
     if (!parsed || !/^https?:\/\//i.test(address) || parsed.username || parsed.password || /[\r\n\t]/.test(address)) {
@@ -15,7 +36,11 @@ export async function sendDownload(value, key, transport = fetch) {
     }
 
     // 保留浏览器给出的链接原文，避免重写签名参数。
-    const result = await callClient("aria2.addUri", key, [[address]], transport);
+    return address;
+}
+
+async function submitDownload(method, key, parameters, transport) {
+    const result = await callClient(method, key, parameters, transport);
     if (typeof result !== "string" || result.length === 0) {
         throw new Error("本机响应无效，未确认任务已接收。");
     }

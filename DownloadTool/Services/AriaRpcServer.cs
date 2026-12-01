@@ -1,4 +1,5 @@
 using System.Net;
+using System.Net.Http;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -9,7 +10,10 @@ using Microsoft.Extensions.Logging;
 
 namespace DownloadTool.Services;
 
-internal sealed class AriaRpcServer(string secret, Func<DownloadRequest, Task<string>> enqueue) : IAsyncDisposable
+internal sealed class AriaRpcServer(
+    string secret,
+    Func<DownloadRequest, CancellationToken, Task<string>> enqueue,
+    Func<DownloadRequest, CancellationToken, Task<bool>>? canTakeOverBrowserDownload = null) : IAsyncDisposable
 {
     public const int DefaultPort = 16880;
 
@@ -87,7 +91,13 @@ internal sealed class AriaRpcServer(string secret, Func<DownloadRequest, Task<st
             if (method == "aria2.getVersion")
             {
                 // FerryLink 使用 result.version 判断本机服务是否可用。
-                return Success(id, new { version = "1.0.0-downloadtool", enabledFeatures = new[] { "HTTPS" } });
+                string[] features = canTakeOverBrowserDownload is null ? ["HTTPS"] : ["HTTPS", "BrowserAutoHandoff"];
+                return Success(id, new { version = "1.1.0-downloadtool", enabledFeatures = features });
+            }
+
+            if (method == "downloadtool.addBrowserDownload" && canTakeOverBrowserDownload is not null)
+            {
+                return await HandleBrowserDownloadAsync(id, parameters, cancellationToken).ConfigureAwait(false);
             }
 
             if (method != "aria2.addUri")
@@ -107,12 +117,44 @@ internal sealed class AriaRpcServer(string secret, Func<DownloadRequest, Task<st
 
             try
             {
-                return Success(id, await enqueue(download).ConfigureAwait(false));
+                return Success(id, await enqueue(download, CancellationToken.None).ConfigureAwait(false));
             }
             catch (OperationCanceledException)
             {
                 return Error(id, -32603, "下载工具正在退出。");
             }
+        }
+    }
+
+    private async Task<IResult> HandleBrowserDownloadAsync(JsonElement id, JsonElement parameters, CancellationToken cancellationToken)
+    {
+        if (parameters.GetArrayLength() != 3 || parameters[1].ValueKind != JsonValueKind.String ||
+            parameters[2].ValueKind != JsonValueKind.Number || !parameters[2].TryGetInt64(out long size) || size <= 0)
+        {
+            return Error(id, -32602, "自动接管需要链接和已知的文件大小。");
+        }
+
+        // 交接检查时间有上限，客户端无法及时接收时让浏览器尽快继续原下载。
+        using var handoff = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        handoff.CancelAfter(TimeSpan.FromSeconds(4));
+        try
+        {
+            var request = DownloadRequest.Create(parameters[1].GetString()!) with { BrowserFileSize = size };
+            if (!await canTakeOverBrowserDownload!(request, handoff.Token).ConfigureAwait(false))
+            {
+                return Error(id, -32001, "客户端无法独立下载该文件，请继续在浏览器下载。");
+            }
+
+            handoff.Token.ThrowIfCancellationRequested();
+            return Success(id, await enqueue(request, handoff.Token).ConfigureAwait(false));
+        }
+        catch (ArgumentException exception)
+        {
+            return Error(id, -32602, exception.Message);
+        }
+        catch (Exception error) when (error is HttpRequestException or OperationCanceledException)
+        {
+            return Error(id, -32001, "客户端未能接管，请继续在浏览器下载。");
         }
     }
 

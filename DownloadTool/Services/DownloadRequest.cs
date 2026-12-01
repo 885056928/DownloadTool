@@ -7,6 +7,8 @@ internal sealed record DownloadRequest(
     string? RequestedFileName,
     IReadOnlyDictionary<string, string> Headers)
 {
+    public long? BrowserFileSize { get; init; }
+
     public string DisplayName => SafeFileName(RequestedFileName ?? FileNameFromUrl(Address));
 
     public static DownloadRequest Create(
