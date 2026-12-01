@@ -1,0 +1,18 @@
+{
+  "manifest_version": 3,
+  "name": "下载工具 · 浏览器助手",
+  "version": "1.0.0",
+  "description": "右键将下载链接、图片或媒体发送到本机下载工具。",
+  "permissions": ["contextMenus", "storage"],
+  "host_permissions": ["http://127.0.0.1/*"],
+  "background": {
+    "service_worker": "background.mjs",
+    "type": "module"
+  },
+  "action": {
+    "default_title": "下载工具 · 浏览器助手",
+    "default_popup": "popup.html",
+    "default_icon": "icon.png"
+  },
+  "icons": { "256": "icon.png" }
+}

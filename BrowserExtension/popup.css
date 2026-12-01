@@ -1,0 +1,32 @@
+:root {
+    color-scheme: light;
+    font: 14px/1.5 "Segoe UI", "Microsoft YaHei UI", sans-serif;
+    color: #172b3a;
+    background: #f1f5f8;
+}
+
+body { width: 294px; margin: 0; padding: 16px; }
+header { display: flex; align-items: center; gap: 10px; margin-bottom: 14px; }
+h1 { margin: 0; font-size: 18px; line-height: 1.25; }
+p { margin: 0; }
+header p, .hint { color: #4b6273; font-size: 12px; }
+
+form {
+    display: grid;
+    gap: 8px;
+    padding: 12px;
+    background: #fff;
+    border: 1px solid #d7e1e8;
+    border-radius: 8px;
+}
+
+label { font-weight: 600; }
+input, button { min-height: 34px; box-sizing: border-box; border-radius: 5px; font: inherit; }
+input { width: 100%; border: 1px solid #9eb2bf; padding: 5px 8px; color: inherit; }
+button { border: 0; padding: 5px 10px; background: #086a60; color: #fff; font-weight: 600; cursor: pointer; }
+button:disabled { opacity: .65; cursor: default; }
+input:focus-visible, button:focus-visible { outline: 2px solid #086a60; outline-offset: 2px; }
+.usage { margin: 12px 0 0; color: #4b6273; }
+.status { color: #086a60; overflow-wrap: anywhere; }
+.status.error { color: #a13524; }
+#last-send { margin: 8px 0 0; }

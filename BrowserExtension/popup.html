@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>下载工具 · 浏览器助手</title>
+    <link rel="stylesheet" href="popup.css">
+    <script type="module" src="popup.mjs"></script>
+</head>
+<body>
+    <header>
+        <img src="icon.png" alt="" width="36" height="36">
+        <div>
+            <h1>下载工具</h1>
+            <p>浏览器助手</p>
+        </div>
+    </header>
+    <main>
+        <form id="settings">
+            <label for="rpc-key">本机 RPC 密钥</label>
+            <input id="rpc-key" type="password" autocomplete="off" spellcheck="false"
+                   aria-describedby="key-help" placeholder="粘贴客户端复制的密钥">
+            <p id="key-help" class="hint">在桌面客户端点击「复制 RPC 密钥」。</p>
+            <button id="connect" type="submit" disabled>测试并保存</button>
+            <p id="connection-status" class="status" role="status" hidden></p>
+        </form>
+        <p class="usage">右键点击下载链接或媒体，选择「使用下载工具下载」。</p>
+        <p id="last-send" class="status" role="status" hidden></p>
+    </main>
+</body>
+</html>

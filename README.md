@@ -1,6 +1,6 @@
 # 下载工具
 
-Windows 桌面下载工具，使用 C#、WPF 和 .NET 10。支持手动添加 HTTP 或 HTTPS 链接，也可从 FerryLink 接收夸克网盘下载任务。任务列表显示文件类别、进度、实时速度以及当前使用的分段数。
+Windows 桌面下载工具，使用 C#、WPF 和 .NET 10。支持手动添加 HTTP 或 HTTPS 链接、从 Edge 或 Chrome 右键发送链接，以及从 FerryLink 接收夸克网盘下载任务。任务列表显示文件类别、进度、实时速度以及当前使用的分段数。
 
 ## 运行
 
@@ -44,6 +44,14 @@ dotnet publish DownloadTool -c Release
 - 关闭窗口会停止传输并保留可续传的分段。重新启动后，选择原保存目录并重新添加相同且仍有效的下载链接，即可接续。重新获取的临时链接若已变化，会作为新任务下载。断点文件不保存直链或网盘会话头。
 - 全部分段齐备后，程序按顺序合并并保存最终文件。合并时保存目录需要有空间容纳分段和完整文件。
 
+## Edge 和 Chrome 浏览器助手
+
+1. 在 Edge 打开 `edge://extensions`，或在 Chrome 打开 `chrome://extensions`。打开「开发人员模式」和「加载解压缩的扩展」，选择项目中的 `BrowserExtension` 文件夹，确认里面有 `manifest.json`。
+2. 打开下载工具，确认显示「本机服务已就绪」，点击「复制 RPC 密钥」。在浏览器的扩展菜单中打开「下载工具 · 浏览器助手」，粘贴密钥后点击「测试并保存」。扩展连接本机 `127.0.0.1:16880`，通过测试后将密钥保存在当前浏览器配置中。
+3. 右键点击可直接下载的文件链接、图片或媒体，选择「使用下载工具下载」。工具栏角标显示发送结果，进度和保存位置在桌面客户端查看。
+
+浏览器助手由右键操作触发，支持桌面客户端可直接访问的 HTTP 或 HTTPS 链接。需要网站登录信息、浏览器临时对象或流媒体播放页的下载，需使用相应网站的官方方式。夸克网盘文件可继续通过下面的 FerryLink 流程发送。
+
 ## 从 FerryLink 推送夸克文件
 
 1. 启动下载工具，确认窗口底部显示「本机服务已就绪」，点击「复制 RPC 密钥」。
@@ -66,6 +74,7 @@ dotnet publish DownloadTool -c Release
 ```powershell
 dotnet build DownloadTool.slnx -c Release
 dotnet run --project DownloadTool.Tests -c Release
+node --test DownloadTool.Tests/browser-extension.test.mjs
 ```
 
 测试使用本机模拟 HTTP 下载和 FerryLink 请求，覆盖手动批量下载、无效链接提示、文件格式识别、统一与分类目录、线程选择和设置重载、分段并发、跨实例断点恢复、完整合并、文件版本变化、单连接回退、请求头、密钥校验和取消清理。
