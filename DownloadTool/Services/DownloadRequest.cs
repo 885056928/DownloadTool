@@ -28,9 +28,17 @@ internal sealed record DownloadRequest(
     public static DownloadRequest CreateManual(string input)
     {
         string address = input.Trim();
+        return address.StartsWith(ThunderPrefix, StringComparison.OrdinalIgnoreCase)
+            ? CreateThunder(address)
+            : Create(address);
+    }
+
+    public static DownloadRequest CreateThunder(string address)
+    {
+        address = address.Trim();
         if (!address.StartsWith(ThunderPrefix, StringComparison.OrdinalIgnoreCase))
         {
-            return Create(address);
+            throw new ArgumentException(InvalidThunderLinkMessage);
         }
 
         string decoded;

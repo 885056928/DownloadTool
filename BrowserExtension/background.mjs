@@ -1,7 +1,10 @@
-import { checkAutomaticDownloadSupport, sendDownload } from "./rpc.mjs";
+import { checkAutomaticDownloadSupport, sendDownload, sendThunderDownload } from "./rpc.mjs";
 import { recoverBrowserDownload, tryTakeOverDownload } from "./automatic-download.mjs";
+import { thunderPageAccess } from "./thunder-sites.mjs";
 
 const menuId = "send-to-download-tool";
+const thunderScriptId = "thunder-link-click";
+let thunderSetup = Promise.resolve();
 
 chrome.runtime.onInstalled.addListener(async () => {
     try {
@@ -22,7 +25,10 @@ chrome.runtime.onInstalled.addListener(async () => {
 });
 
 chrome.contextMenus.onClicked.addListener(handleContextMenuClick);
-chrome.permissions.onAdded.addListener(async ({ permissions }) => {
+chrome.permissions.onAdded.addListener(async ({ permissions, origins }) => {
+    if (origins?.length) {
+        syncThunderScript(true);
+    }
     if (!permissions?.includes("downloads")) {
         return;
     }
@@ -39,15 +45,79 @@ chrome.permissions.onAdded.addListener(async ({ permissions }) => {
         await chrome.storage.session.set({ automaticSetupError: error.message });
     }
 });
-chrome.permissions.onRemoved.addListener(async ({ permissions }) => {
+chrome.permissions.onRemoved.addListener(async ({ permissions, origins }) => {
+    if (origins?.length) {
+        syncThunderScript();
+    }
     if (permissions?.includes("downloads")) {
         await chrome.storage.local.set({ automaticDownloads: false });
     }
+});
+chrome.runtime.onMessage.addListener((message, sender, respond) => {
+    if (message?.type !== "thunder-click" || sender.id !== chrome.runtime.id ||
+        !sender.tab || sender.tab.incognito || !/^https?:\/\//i.test(sender.url ?? "")) {
+        return false;
+    }
+
+    handleThunderClick(message.address).then((status) => {
+        respond({ accepted: status.ok });
+        if (status.message) {
+            showDownloadStatus(status).catch(() => console.warn("无法显示迅雷任务发送状态。"));
+        }
+    });
+    return true;
 });
 chrome.alarms.onAlarm.addListener((alarm) => recoverBrowserDownload(alarm, chrome).catch(() => {
     console.warn("无法恢复暂停的浏览器下载。");
 }));
 registerAutomaticDownloads();
+syncThunderScript();
+
+function syncThunderScript(injectActiveTab = false) {
+    thunderSetup = thunderSetup.then(async () => {
+        const allowed = await chrome.permissions.contains(thunderPageAccess);
+        if (!allowed) {
+            // 已打开网页上的脚本也需要立即停用。
+            await chrome.storage.local.set({ thunderSiteAccess: false });
+        }
+        const [registered] = await chrome.scripting.getRegisteredContentScripts({ ids: [thunderScriptId] });
+        if (allowed && !registered) {
+            await chrome.scripting.registerContentScripts([{
+                id: thunderScriptId, matches: thunderPageAccess.origins, js: ["thunder-click.js"],
+                runAt: "document_start", allFrames: true,
+            }]);
+        } else if (!allowed && registered) {
+            await chrome.scripting.unregisterContentScripts({ ids: [thunderScriptId] });
+        }
+        if (allowed) {
+            await chrome.storage.local.set({ thunderSiteAccess: true });
+        }
+        if (allowed && injectActiveTab) {
+            const [tab] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
+            if (tab?.id !== undefined && !tab.incognito) {
+                await chrome.scripting.executeScript({
+                    target: { tabId: tab.id, allFrames: true }, files: ["thunder-click.js"],
+                }).catch(() => {
+                    // 扩展管理页等受保护标签不允许注入，后续普通网页仍会自动安装脚本。
+                });
+            }
+        }
+    }).catch(() => console.warn("无法同步迅雷网页接管权限。"));
+}
+
+async function handleThunderClick(address) {
+    try {
+        const { automaticDownloads, rpcKey } = await chrome.storage.local.get(["automaticDownloads", "rpcKey"]);
+        if (automaticDownloads !== true || !await chrome.permissions.contains(thunderPageAccess)) {
+            return { ok: false };
+        }
+
+        await sendThunderDownload(address, rpcKey);
+        return { ok: true, message: "迅雷任务已发送。进度和结果请在客户端查看。" };
+    } catch (error) {
+        return { ok: false, message: error.message };
+    }
+}
 
 function registerAutomaticDownloads() {
     const onCreated = chrome.downloads?.onCreated;

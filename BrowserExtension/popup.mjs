@@ -1,4 +1,5 @@
 import { checkAutomaticDownloadSupport, checkConnection } from "./rpc.mjs";
+import { thunderPageAccess } from "./thunder-sites.mjs";
 
 const form = document.querySelector("#settings");
 const keyInput = document.querySelector("#rpc-key");
@@ -7,19 +8,25 @@ const connectionStatus = document.querySelector("#connection-status");
 const lastSend = document.querySelector("#last-send");
 const automatic = document.querySelector("#automatic-downloads");
 const automaticStatus = document.querySelector("#automatic-status");
+const allowThunderPages = document.querySelector("#allow-thunder-pages");
+const thunderStatus = document.querySelector("#thunder-status");
 
 let storedKey;
 let hasDownloadPermission;
+let hasThunderPageAccess;
 
 try {
     const settings = await chrome.storage.local.get(["rpcKey", "automaticDownloads"]);
     storedKey = settings.rpcKey;
     hasDownloadPermission = await chrome.permissions.contains({ permissions: ["downloads"] });
+    hasThunderPageAccess = await chrome.permissions.contains(thunderPageAccess);
     automatic.checked = settings.automaticDownloads === true && hasDownloadPermission;
     updatePlaceholder();
+    updateThunderPermission();
     chrome.storage.local.onChanged.addListener((changes) => {
         if (changes.automaticDownloads) {
             automatic.checked = changes.automaticDownloads.newValue === true;
+            updateThunderPermission();
         }
     });
     chrome.storage.session.onChanged.addListener((changes) => {
@@ -86,8 +93,31 @@ automatic.addEventListener("change", async () => {
         showStatus(automaticStatus, { ok: false, message: error.message });
     } finally {
         automatic.disabled = false;
+        updateThunderPermission();
     }
 });
+
+allowThunderPages.addEventListener("click", async () => {
+    allowThunderPages.disabled = true;
+    try {
+        hasThunderPageAccess = await chrome.permissions.request(thunderPageAccess);
+        updateThunderPermission();
+        if (!hasThunderPageAccess) {
+            showStatus(thunderStatus, { ok: false, message: "接管迅雷链接需要网页访问权限。" });
+        }
+    } catch {
+        showStatus(thunderStatus, { ok: false, message: "无法申请网页访问权限，请重试。" });
+    } finally {
+        allowThunderPages.disabled = false;
+    }
+});
+
+function updateThunderPermission() {
+    allowThunderPages.hidden = !automatic.checked || hasThunderPageAccess;
+    showStatus(thunderStatus, automatic.checked && hasThunderPageAccess
+        ? { ok: true, message: "可接管网页迅雷链接，需要 v1.1.2 或更新的客户端。" }
+        : null);
+}
 
 function showAutomaticSetupError(message) {
     showStatus(automaticStatus, message ? { ok: false, message } : null);

@@ -92,7 +92,7 @@ internal sealed class AriaRpcServer(
             {
                 // FerryLink 使用 result.version 判断本机服务是否可用。
                 string[] features = canTakeOverBrowserDownload is null ? ["HTTPS"] : ["HTTPS", "BrowserAutoHandoff"];
-                return Success(id, new { version = "1.1.1-downloadtool", enabledFeatures = features });
+                return Success(id, new { version = "1.1.2-downloadtool", enabledFeatures = features });
             }
 
             if (method == "downloadtool.addBrowserDownload" && canTakeOverBrowserDownload is not null)
@@ -100,7 +100,7 @@ internal sealed class AriaRpcServer(
                 return await HandleBrowserDownloadAsync(id, parameters, cancellationToken).ConfigureAwait(false);
             }
 
-            if (method != "aria2.addUri")
+            if (method is not ("aria2.addUri" or "downloadtool.addThunderDownload"))
             {
                 return Error(id, -32601, "此 RPC 方法不可用。");
             }
@@ -108,7 +108,8 @@ internal sealed class AriaRpcServer(
             DownloadRequest download;
             try
             {
-                download = ParseDownload(parameters);
+                // 网页专用链接没有浏览器下载编号或文件大小，交给客户端复用手动入口的解析规则。
+                download = method == "aria2.addUri" ? ParseDownload(parameters) : ParseThunderDownload(parameters);
             }
             catch (ArgumentException exception)
             {
@@ -156,6 +157,16 @@ internal sealed class AriaRpcServer(
         {
             return Error(id, -32001, "客户端未能接管，请继续在浏览器下载。");
         }
+    }
+
+    private static DownloadRequest ParseThunderDownload(JsonElement parameters)
+    {
+        if (parameters.GetArrayLength() != 2 || parameters[1].ValueKind != JsonValueKind.String)
+        {
+            throw new ArgumentException("迅雷接管需要一条迅雷链接。");
+        }
+
+        return DownloadRequest.CreateThunder(parameters[1].GetString()!);
     }
 
     private static DownloadRequest ParseDownload(JsonElement parameters)

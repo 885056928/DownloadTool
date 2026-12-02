@@ -1,18 +1,75 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
-import { checkConnection, sendDownload, sendAutomaticDownload } from "../BrowserExtension/rpc.mjs";
+import { runInNewContext } from "node:vm";
+import { checkConnection, sendDownload, sendAutomaticDownload, sendThunderDownload } from "../BrowserExtension/rpc.mjs";
 import { recoverBrowserDownload, tryTakeOverDownload } from "../BrowserExtension/automatic-download.mjs";
 
 const key = "Aa".repeat(32);
 
-test("扩展的站点权限仅覆盖本机 RPC", async () => {
+test("站点访问默认仅覆盖本机 RPC，网页访问权限需另行授予", async () => {
     const manifest = JSON.parse(await readFile(new URL("../BrowserExtension/manifest.json", import.meta.url), "utf8"));
     assert.equal(manifest.manifest_version, 3);
     assert.deepEqual(manifest.host_permissions, ["http://127.0.0.1/*"]);
-    assert.deepEqual(new Set(manifest.permissions), new Set(["storage", "contextMenus", "alarms"]));
+    assert.deepEqual(new Set(manifest.permissions), new Set(["storage", "contextMenus", "alarms", "scripting"]));
     assert.deepEqual(manifest.optional_permissions, ["downloads"]);
+    assert.deepEqual(manifest.optional_host_permissions, ["http://*/*", "https://*/*"]);
     assert.equal(manifest.content_scripts, undefined);
+});
+
+test("仅拦截已启用时用户点击的迅雷链接，客户端拒绝时交还浏览器", async () => {
+    const code = await readFile(new URL("../BrowserExtension/thunder-click.js", import.meta.url), "utf8");
+    let onClick;
+    let onSettingsChanged;
+    let response;
+    const messages = [];
+    const fallback = [];
+    class Link {
+        matches() { return true; }
+        getAttribute() { return this.address; }
+    }
+    runInNewContext(code, {
+        Element: Link,
+        window: {
+            addEventListener: (name, handler) => { assert.equal(name, "click"); onClick = handler; },
+            location: { assign: (address) => fallback.push(address) },
+        },
+        chrome: {
+            extension: { inIncognitoContext: false },
+            storage: { local: {
+                get: async () => ({ automaticDownloads: false, thunderSiteAccess: true }),
+                onChanged: { addListener: (handler) => { onSettingsChanged = handler; } },
+            } },
+            runtime: { sendMessage: async (message) => { messages.push({ ...message }); return response; } },
+        },
+    });
+    await Promise.resolve();
+    async function click(address, properties = {}) {
+        const link = Object.assign(new Link(), { address });
+        let blocked = false;
+        await onClick({
+            isTrusted: true, button: 0, cancelable: true, composedPath: () => [link],
+            preventDefault: () => { blocked = true; }, stopImmediatePropagation: () => {}, ...properties,
+        });
+        return blocked;
+    }
+
+    const address = "THUNDER://QUFodHRwczovL2V4YW1wbGUudGVzdC9maWxlWlo=";
+    assert.equal(await click(address), false);
+    onSettingsChanged({ automaticDownloads: { newValue: true } });
+    assert.equal(await click(address, { isTrusted: false }), false);
+    assert.equal(await click("https://example.test/file"), false);
+    response = { accepted: true };
+    assert.equal(await click(address), true);
+    assert.deepEqual(messages, [{ type: "thunder-click", address }]);
+    assert.deepEqual(fallback, []);
+    response = { accepted: false };
+    assert.equal(await click(address), true);
+    assert.deepEqual(fallback, [address]);
+    assert.equal(await click(address), false);
+    onSettingsChanged({ thunderSiteAccess: { newValue: false } });
+    assert.equal(await click(address), false);
+    assert.equal(messages.length, 2);
 });
 
 test("自动发送只携带直链及浏览器看到的文件大小", async () => {
@@ -23,6 +80,19 @@ test("自动发送只携带直链及浏览器看到的文件大小", async () =>
         assert.deepEqual(request.params, [`token:${key}`, url, 48293]);
         return Response.json({ jsonrpc: "2.0", id: request.id, result: "0123456789abcdef" });
     });
+});
+
+test("迅雷接管向本机发送未经改写的专用链接", async () => {
+    const thunder = "THUNDER://QUFodHRwczovL2V4YW1wbGUudGVzdC9maWxlWlo%3D";
+    await sendThunderDownload(thunder, key, async (endpoint, options) => {
+        assert.equal(endpoint, "http://127.0.0.1:16880/jsonrpc");
+        const request = JSON.parse(options.body);
+        assert.equal(request.method, "downloadtool.addThunderDownload");
+        assert.deepEqual(request.params, [`token:${key}`, thunder]);
+        return Response.json({ jsonrpc: "2.0", id: request.id, result: "0123456789abcdef" });
+    });
+    await assert.rejects(sendThunderDownload("https://example.test/file", key,
+        () => assert.fail("普通链接不能提交给迅雷接管接口")), /迅雷链接/);
 });
 
 const download = {

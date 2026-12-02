@@ -20,6 +20,14 @@ export async function sendDownload(value, key, transport = fetch) {
     await submitDownload("aria2.addUri", key, [[address]], transport);
 }
 
+export async function sendThunderDownload(address, key, transport = fetch) {
+    if (typeof address !== "string" || !/^thunder:\/\/.+/i.test(address) || /[\r\n\t]/.test(address)) {
+        throw new Error("请选择有效的迅雷链接。");
+    }
+
+    await submitDownload("downloadtool.addThunderDownload", key, [address], transport);
+}
+
 export async function sendAutomaticDownload(value, bytes, key, transport = fetch) {
     const address = validateAddress(value);
     if (!Number.isSafeInteger(bytes) || bytes <= 0) {
@@ -81,6 +89,9 @@ async function callClient(method, key, parameters, transport) {
     }
     if (reply.error?.code === 1) {
         throw new Error("RPC 密钥不正确，请从客户端重新复制。");
+    }
+    if (reply.error?.code === -32601 && method === "downloadtool.addThunderDownload") {
+        throw new Error("请启动 v1.1.2 或更新的桌面客户端以接管迅雷链接。");
     }
     if (reply.error) {
         throw new Error("客户端拒绝了请求，请检查链接或客户端状态。");

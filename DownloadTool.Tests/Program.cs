@@ -133,6 +133,31 @@ try
     }
     Console.WriteLine("PASS 浏览器自动接管、文件落盘和拒绝不匹配的响应");
 
+    string thunder = "thunder://" + Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes($"AA{baseUrl}/browser-fileZZ"));
+    using var thunderHandoff = await CallAsync(new
+    {
+        jsonrpc = "2.0", id = 46, method = "downloadtool.addThunderDownload",
+        @params = new[] { $"token:{token}", thunder }
+    });
+    Require(thunderHandoff.RootElement.TryGetProperty("result", out var thunderResult) &&
+        thunderResult.GetString() == "0123456789abcdef" && received.Count == 1,
+        "浏览器应能发送原始迅雷链接并获得入队确认");
+    string thunderFile = await downloader.DownloadAsync(received.Dequeue(), folder, new ProgressRecorder(_ => { }), default);
+    Require(File.ReadAllBytes(thunderFile).SequenceEqual(content), "迅雷接管任务应解析并完整落盘");
+    File.Delete(thunderFile);
+    foreach (string invalidThunder in new[] { "thunder://invalid!", baseUrl + "/browser-file",
+        "thunder://" + Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes("AAfile:///tmp/fileZZ")) })
+    {
+        using var rejectedThunder = await CallAsync(new
+        {
+            jsonrpc = "2.0", id = 47, method = "downloadtool.addThunderDownload",
+            @params = new[] { $"token:{token}", invalidThunder }
+        });
+        Require(rejectedThunder.RootElement.GetProperty("error").GetProperty("code").GetInt32() == -32602 &&
+            received.Count == 0, "迅雷接管应拒绝格式错误和非 HTTP(S) 的专用链接");
+    }
+    Console.WriteLine("PASS 浏览器迅雷链接的 RPC 入队、完整落盘和格式校验");
+
     var blocked = DownloadRequest.Create(baseUrl + "/blocked", "blocked.txt");
     try
     {
