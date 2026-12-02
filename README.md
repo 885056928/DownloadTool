@@ -58,6 +58,8 @@ dotnet publish DownloadTool -c Release
 
 扩展发送可直接访问的 HTTP 或 HTTPS 链接，不转发网站 Cookie。需要登录的夸克网盘文件可继续通过下面的 FerryLink 流程发送。
 
+扩展的数据处理和用户控制方式见[隐私政策](PRIVACY.md)。
+
 ## 从 FerryLink 推送夸克文件
 
 1. 启动下载工具，确认窗口底部显示「本机服务已就绪」，点击「复制 RPC 密钥」。
