@@ -92,7 +92,7 @@ internal sealed class AriaRpcServer(
             {
                 // FerryLink 使用 result.version 判断本机服务是否可用。
                 string[] features = canTakeOverBrowserDownload is null ? ["HTTPS"] : ["HTTPS", "BrowserAutoHandoff"];
-                return Success(id, new { version = "1.1.0-downloadtool", enabledFeatures = features });
+                return Success(id, new { version = "1.1.1-downloadtool", enabledFeatures = features });
             }
 
             if (method == "downloadtool.addBrowserDownload" && canTakeOverBrowserDownload is not null)
