@@ -195,7 +195,7 @@ internal sealed class MainWindowViewModel : ObservableObject
             DownloadRequest request;
             try
             {
-                request = DownloadRequest.Create(line);
+                request = DownloadRequest.CreateManual(line);
             }
             catch (ArgumentException error)
             {

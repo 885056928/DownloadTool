@@ -1,10 +1,10 @@
 # 下载工具
 
-Windows 桌面下载工具，使用 C#、WPF 和 .NET 10。支持手动添加 HTTP 或 HTTPS 链接、从 Edge 或 Chrome 右键发送链接，以及从 FerryLink 接收夸克网盘下载任务。任务列表显示文件类别、进度、实时速度以及当前使用的分段数。
+Windows 桌面下载工具，使用 C#、WPF 和 .NET 10。支持手动添加 HTTP、HTTPS 和包含 HTTP(S) 地址的迅雷链接，从 Edge 或 Chrome 右键发送链接，以及从 FerryLink 接收夸克网盘下载任务。任务列表显示文件类别、进度、实时速度以及当前使用的分段数。
 
 ## 运行
 
-在 [GitHub Releases](https://github.com/885056928/DownloadTool/releases/latest) 下载 Windows x64 ZIP，解压到同一个文件夹后运行 `DownloadTool.exe`。ZIP 已包含 .NET 运行时。
+在 [GitHub Releases](https://github.com/885056928/DownloadTool/releases/latest) 下载 Windows x64 ZIP，解压到同一个文件夹后运行 `DownloadTool.exe`。ZIP 已包含 .NET 运行时，所含功能以对应版本的发布说明为准。以下文档描述当前源码的功能。
 
 ### 从源码运行
 
@@ -24,8 +24,8 @@ dotnet publish DownloadTool -c Release
 ## 手动下载
 
 1. 点击「选择目录」设置默认下载目录。首次打开默认使用当前用户主目录下的 `Downloads`。
-2. 一次可粘贴一条或多条 HTTP 或 HTTPS 链接，每行一条。点击「添加下载」或按 `Ctrl+Enter`，有效链接会进入队列并自动依次下载。
-3. 空行会跳过，同一批中的重复链接只处理一次。无效链接会留在输入框并显示提示，可修改后再次提交。
+2. 每行粘贴一条链接，可以混合添加 HTTP、HTTPS 和 `thunder://` 链接。点击「添加下载」或按 `Ctrl+Enter`，软件会自动解析迅雷链接内的 HTTP 或 HTTPS 地址，并将有效链接加入队列依次下载。
+3. 空行会跳过，同一批中指向相同地址的普通链接和迅雷链接只下载一次。格式错误或解析后不属于 HTTP(S) 的链接会留在输入框并显示提示，可修改后再次提交。
 4. 在列表选中任务即可暂停、继续或取消。选中已保存的任务后点击「打开目录」，可直接打开该文件所在的文件夹。遇到同名文件时，程序自动在新文件名后加编号。
 
 ## 下载分类
@@ -85,4 +85,4 @@ dotnet run --project DownloadTool.Tests -c Release
 node --test DownloadTool.Tests/browser-extension.test.mjs
 ```
 
-测试使用本机模拟 HTTP 下载和 FerryLink 请求，覆盖手动批量下载、无效链接提示、文件格式识别、统一与分类目录、线程选择和设置重载、分段并发、跨实例断点恢复、完整合并、文件版本变化、单连接回退、请求头、密钥校验和取消清理。
+测试使用本机模拟 HTTP 下载和 FerryLink 请求，覆盖普通链接与迅雷链接的混合批量下载、无效链接提示、文件格式识别、统一与分类目录、线程选择和设置重载、分段并发、跨实例断点恢复、完整合并、文件版本变化、单连接回退、请求头、密钥校验和取消清理。

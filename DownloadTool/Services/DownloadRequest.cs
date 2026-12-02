@@ -1,4 +1,5 @@
 using System.IO;
+using System.Text;
 
 namespace DownloadTool.Services;
 
@@ -7,6 +8,10 @@ internal sealed record DownloadRequest(
     string? RequestedFileName,
     IReadOnlyDictionary<string, string> Headers)
 {
+    private const string ThunderPrefix = "thunder://";
+    private const string InvalidThunderLinkMessage = "迅雷链接格式无效。";
+    private static readonly UTF8Encoding StrictUtf8 = new(false, true);
+
     public long? BrowserFileSize { get; init; }
 
     public string DisplayName => SafeFileName(RequestedFileName ?? FileNameFromUrl(Address));
@@ -18,6 +23,35 @@ internal sealed record DownloadRequest(
     {
         return new DownloadRequest(ParseAddress(address), string.IsNullOrWhiteSpace(fileName) ? null : fileName,
             headers ?? new Dictionary<string, string>());
+    }
+
+    public static DownloadRequest CreateManual(string input)
+    {
+        string address = input.Trim();
+        if (!address.StartsWith(ThunderPrefix, StringComparison.OrdinalIgnoreCase))
+        {
+            return Create(address);
+        }
+
+        string decoded;
+        try
+        {
+            // 浏览器复制的专用链可能转义 Base64 字符，只还原外层，保留内层地址的签名参数。
+            string payload = Uri.UnescapeDataString(address[ThunderPrefix.Length..]);
+            decoded = StrictUtf8.GetString(Convert.FromBase64String(payload));
+        }
+        catch (Exception error) when (error is FormatException or DecoderFallbackException)
+        {
+            throw new ArgumentException(InvalidThunderLinkMessage, error);
+        }
+
+        if (decoded.Length <= 4 || !decoded.StartsWith("AA", StringComparison.Ordinal) ||
+            !decoded.EndsWith("ZZ", StringComparison.Ordinal) || decoded.Any(char.IsControl))
+        {
+            throw new ArgumentException(InvalidThunderLinkMessage);
+        }
+
+        return Create(decoded[2..^2]);
     }
 
     public static Uri ParseAddress(string address)

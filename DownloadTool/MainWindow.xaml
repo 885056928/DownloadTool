@@ -125,7 +125,7 @@
                          Text="{Binding Link, UpdateSourceTrigger=PropertyChanged}"
                          AcceptsReturn="True" Height="68" Padding="8,6" VerticalContentAlignment="Top"
                          TextWrapping="Wrap" VerticalScrollBarVisibility="Auto"
-                         AutomationProperties.HelpText="每行一条 HTTP 或 HTTPS 链接，按 Ctrl+Enter 提交。">
+                         AutomationProperties.HelpText="每行一条 HTTP、HTTPS 或迅雷链接，按 Ctrl+Enter 提交。">
                     <TextBox.InputBindings>
                         <KeyBinding Key="Enter" Modifiers="Control" Command="{Binding AddDownloadCommand}"/>
                     </TextBox.InputBindings>
@@ -134,7 +134,7 @@
                         Content="添加下载" Command="{Binding AddDownloadCommand}"
                         AutomationProperties.AutomationId="AddDownload" Style="{StaticResource PrimaryButton}"/>
                 <TextBlock Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="4" Margin="0,5,0,0"
-                           Text="每行一条链接，按 Ctrl+Enter 开始下载" Foreground="{StaticResource MutedText}" FontSize="12"/>
+                           Text="每行一条 HTTP、HTTPS 或迅雷链接，按 Ctrl+Enter 开始下载" Foreground="{StaticResource MutedText}" FontSize="12"/>
 
                 <Label Grid.Row="2" Content="默认目录" Target="{Binding ElementName=FolderDisplay}" Margin="0,10,0,0"
                        Padding="0" VerticalAlignment="Center" FontWeight="SemiBold"/>
