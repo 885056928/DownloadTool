@@ -175,6 +175,8 @@
                 <Button Content="继续" Command="{Binding ContinueDownloadCommand}" AutomationProperties.AutomationId="ContinueDownload" Margin="8,0,0,0"/>
                 <Button x:Name="PauseAllDownloadsButton" Content="暂停全部" Command="{Binding PauseAllDownloadsCommand}"
                         AutomationProperties.AutomationId="PauseAllDownloads" Margin="8,0,0,0"/>
+                <Button x:Name="ContinueAllDownloadsButton" Content="继续全部" Command="{Binding ContinueAllDownloadsCommand}"
+                        AutomationProperties.AutomationId="ContinueAllDownloads" Margin="8,0,0,0"/>
                 <Button Content="取消选中任务" Command="{Binding CancelDownloadCommand}" Margin="8,0,0,0"/>
             </StackPanel>
             <TextBlock Text="下载任务" VerticalAlignment="Center" FontSize="19" FontWeight="SemiBold"/>

@@ -180,7 +180,7 @@ internal static class RangeDownloadTests
 
         Volatile.Write(ref resume, false);
         resumedRequests.Clear();
-        await BatchDownloadTests.RunRestartAsync(request, DownloadRequest.Create(address + "/second"), first,
+        await BatchDownloadTests.RunRestartAsync(request, DownloadRequest.Create(address + "/second"), first, second,
             () => Volatile.Write(ref resume, true), () => resumedRequests.Sum(range => range.Count));
 
         var changing = DownloadRequest.Create(address + "/changed", "更新.bin");

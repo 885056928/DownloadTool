@@ -10,9 +10,9 @@ internal static class BatchDownloadTests
 {
     public static Task RunAsync(string origin, byte[] content) => RunOnDispatcherAsync(() => CheckBatchAsync(origin, content));
 
-    public static Task RunRestartAsync(DownloadRequest request, DownloadRequest queued, byte[] content,
+    public static Task RunRestartAsync(DownloadRequest request, DownloadRequest queued, byte[] content, byte[] queuedContent,
         Action allowResume, Func<long> resumedBytes) =>
-        RunOnDispatcherAsync(() => CheckRestartAsync(request, queued, content, allowResume, resumedBytes));
+        RunOnDispatcherAsync(() => CheckRestartAsync(request, queued, content, queuedContent, allowResume, resumedBytes));
 
     private static Task RunOnDispatcherAsync(Func<Task> check)
     {
@@ -125,7 +125,7 @@ internal static class BatchDownloadTests
         }
     }
 
-    private static async Task CheckRestartAsync(DownloadRequest request, DownloadRequest queued, byte[] content,
+    private static async Task CheckRestartAsync(DownloadRequest request, DownloadRequest queued, byte[] content, byte[] queuedContent,
         Action allowResume, Func<long> resumedBytes)
     {
         string folder = Directory.CreateTempSubdirectory("DownloadTool-restart-tests-").FullName;
@@ -143,16 +143,31 @@ internal static class BatchDownloadTests
             await Dispatcher.Yield(DispatcherPriority.Loaded);
             var pauseAll = (window.FindName("PauseAllDownloadsButton") as Button)?.Command
                 ?? throw new InvalidOperationException("任务列表应提供绑定到命令的暂停全部按钮");
+            var continueAllButton = window.FindName("ContinueAllDownloadsButton") as Button
+                ?? throw new InvalidOperationException("任务列表应提供继续全部按钮");
+            var continueAll = continueAllButton.Command
+                ?? throw new InvalidOperationException("继续全部按钮应绑定到命令");
             Require(!pauseAll.CanExecute(null), "空任务列表时应禁用暂停全部");
+            Require(!continueAll.CanExecute(null), "没有暂停任务时应禁用继续全部");
 
             string activeId = original.Enqueue(request);
             string queuedId = original.Enqueue(queued);
+            string cancelledId = original.Enqueue(queued with { RequestedFileName = "取消测试.bin" });
             await WaitForTaskAsync(original.Tasks[0], task => task.Percentage > 0);
             Require(original.SelectedTask is null && pauseAll.CanExecute(null), "暂停全部应可在未选中任务时执行");
+            bool? allowedDuringPause = null;
+            original.Tasks[0].PropertyChanged += (_, args) =>
+            {
+                if (args.PropertyName == nameof(DownloadTaskViewModel.State) && original.Tasks[0].State == DownloadState.Pausing)
+                {
+                    allowedDuringPause = continueAll.CanExecute(null);
+                }
+            };
             pauseAll.Execute(null);
             await WaitForTaskAsync(original.Tasks[0], task => task.State == DownloadState.Paused);
             Require(original.Tasks.All(task => task.State == DownloadState.Paused) && !pauseAll.CanExecute(null),
                 "应暂停当前传输和排队中的任务，并在没有可暂停任务时禁用按钮");
+            Require(allowedDuringPause == false, "应等当前任务暂停完成后再继续全部，避免队列越过该任务");
             Console.WriteLine("PASS 暂停全部同时暂停当前传输和排队任务");
 
             await original.StopAsync();
@@ -164,26 +179,47 @@ internal static class BatchDownloadTests
             Require(!encrypted.Contains("signature=local-only") && !encrypted.Contains("session=range-test"),
                 "任务文件不应包含明文的临时链接参数或网盘会话头");
             reopened = new MainWindowViewModel(downloader, settings, new DownloadTaskStore(taskPath));
-            Require(reopened.Tasks.Select(task => task.Id).SequenceEqual([activeId, queuedId]), "重启后应恢复原队列和任务 ID");
+            Require(reopened.Tasks.Select(task => task.Id).SequenceEqual([activeId, queuedId, cancelledId]), "重启后应恢复原队列和任务 ID");
             var active = reopened.Tasks[0];
             Require(reopened.Tasks.All(task => task.State == DownloadState.Paused && task.Folder == folder),
                 "重启后应保留任务原目录，并等待用户继续");
             Require(active.Segments.Count == 4 && Math.Abs(active.Percentage - written * 100.0 / content.Length) < 0.00001,
                 "重启后应从磁盘恢复实际下载进度和分段");
-            reopened.SelectedTask = reopened.Tasks[1];
+            reopened.SelectedTask = reopened.Tasks[2];
             reopened.CancelDownloadCommand.Execute(null);
+            reopened.SelectedTask = null;
+            window.DataContext = reopened;
+            await Dispatcher.Yield(DispatcherPriority.Loaded);
+            var resumedOrder = new List<string>();
+            foreach (var task in reopened.Tasks)
+            {
+                task.PropertyChanged += (_, args) =>
+                {
+                    if (args.PropertyName == nameof(DownloadTaskViewModel.State) && task.State == DownloadState.Downloading)
+                    {
+                        resumedOrder.Add(task.Id);
+                    }
+                };
+            }
+
             allowResume();
-            reopened.SelectedTask = active;
-            reopened.ContinueDownloadCommand.Execute(null);
-            await WaitForTaskAsync(active, task => task.State is DownloadState.Failed or DownloadState.Completed);
+            var reopenedContinueAll = continueAllButton.Command!;
+            Require(reopenedContinueAll.CanExecute(null), "继续全部应可在未选中任务时执行");
+            reopenedContinueAll.Execute(null);
+            await WaitForTaskAsync(reopened.Tasks[1], task => task.State is DownloadState.Failed or DownloadState.Completed);
+            Require(resumedOrder.SequenceEqual([activeId, queuedId]) && !reopenedContinueAll.CanExecute(null),
+                "应按原顺序恢复暂停任务，跳过已取消的任务");
             Require(active.State == DownloadState.Completed && File.ReadAllBytes(active.SavedPath!).SequenceEqual(content) &&
                 resumedBytes() + written == content.Length, "继续后应只下载缺失字节并完整保存文件");
+            Require(reopened.Tasks[1].State == DownloadState.Completed &&
+                File.ReadAllBytes(reopened.Tasks[1].SavedPath!).SequenceEqual(queuedContent), "未开始的任务应接在续传任务之后完整下载");
             await reopened.StopAsync();
             var history = new MainWindowViewModel(downloader, settings, new DownloadTaskStore(taskPath));
-            Require(history.Tasks is [{ State: DownloadState.Completed }] && history.Tasks[0].SavedPath == active.SavedPath,
+            Require(history.Tasks is [{ State: DownloadState.Completed }, { State: DownloadState.Completed }] &&
+                history.Tasks[0].SavedPath == active.SavedPath,
                 "完成的任务应保留保存路径，取消的任务应从下次启动的列表移除");
             await history.StopAsync();
-            Console.WriteLine("PASS 关闭后恢复任务、进度和保存路径，继续只下载缺失字节");
+            Console.WriteLine("PASS 重启后继续全部按原顺序下载，保留断点并跳过已取消任务");
         }
         finally
         {

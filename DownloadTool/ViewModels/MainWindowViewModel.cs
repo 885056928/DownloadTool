@@ -36,6 +36,7 @@ internal sealed class MainWindowViewModel : ObservableObject
         PauseDownloadCommand = new RelayCommand(ExecutePauseDownload, CanPauseDownload);
         PauseAllDownloadsCommand = new RelayCommand(ExecutePauseAllDownloads, CanPauseAllDownloads);
         ContinueDownloadCommand = new RelayCommand(ExecuteContinueDownload, CanContinueDownload);
+        ContinueAllDownloadsCommand = new RelayCommand(ExecuteContinueAllDownloads, CanContinueAllDownloads);
         CancelDownloadCommand = new RelayCommand(ExecuteCancelDownload, CanCancelDownload);
         CopyRpcSecretCommand = new RelayCommand(ExecuteCopyRpcSecret, CanCopyRpcSecret);
         RestoreTasks();
@@ -125,6 +126,7 @@ internal sealed class MainWindowViewModel : ObservableObject
     public ICommand PauseDownloadCommand { get; }
     public ICommand PauseAllDownloadsCommand { get; }
     public ICommand ContinueDownloadCommand { get; }
+    public ICommand ContinueAllDownloadsCommand { get; }
     public ICommand CancelDownloadCommand { get; }
     public ICommand CopyRpcSecretCommand { get; }
 
@@ -356,6 +358,25 @@ internal sealed class MainWindowViewModel : ObservableObject
             task.Requeue(task.Request);
             StartUpdatedQueue();
         }
+    }
+
+    private bool CanContinueAllDownloads() => !_stopping && _activeTask?.State != DownloadState.Pausing &&
+        Tasks.Any(task => task.State == DownloadState.Paused);
+
+    private void ExecuteContinueAllDownloads()
+    {
+        if (!CanContinueAllDownloads())
+        {
+            return;
+        }
+
+        // 全部恢复到排队状态后再启动，复用原列表顺序和各任务现有的断点。
+        foreach (var task in Tasks.Where(task => task.State == DownloadState.Paused))
+        {
+            task.Requeue(task.Request);
+        }
+
+        StartUpdatedQueue();
     }
 
     private bool CanCancelDownload() => !_stopping &&
