@@ -7,6 +7,7 @@
         FontFamily="Segoe UI, Microsoft YaHei UI" FontSize="14"
         UseLayoutRounding="True">
     <Window.Resources>
+        <BooleanToVisibilityConverter x:Key="BooleanToVisibility"/>
         <SolidColorBrush x:Key="BorderBrush" Color="#D7E1E8"/>
         <SolidColorBrush x:Key="MutedText" Color="#4B6273"/>
         <SolidColorBrush x:Key="Accent" Color="#086A60"/>
@@ -93,6 +94,7 @@
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="*"/>
             <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
         </Grid.RowDefinitions>
 
         <StackPanel Orientation="Horizontal" Margin="0,0,0,16">
@@ -141,7 +143,7 @@
                 <TextBox x:Name="FolderDisplay" Grid.Row="2" Grid.Column="1" Margin="0,10,0,0"
                          Text="{Binding SaveFolder, Mode=OneWay}" IsReadOnly="True" Background="#F7FAFC"/>
                 <Button Grid.Row="2" Grid.Column="2" Margin="8,10,0,0" Content="选择目录" Command="{Binding ChooseFolderCommand}"/>
-                <Button Grid.Row="2" Grid.Column="3" Margin="8,10,0,0" Content="分类设置" Command="{Binding DownloadSettingsCommand}"
+                <Button Grid.Row="2" Grid.Column="3" Margin="8,10,0,0" Content="下载设置" Command="{Binding DownloadSettingsCommand}"
                         AutomationProperties.AutomationId="DownloadSettings"/>
                 <Button Grid.Row="2" Grid.Column="4" Margin="8,10,0,0" Content="打开目录" Command="{Binding OpenFolderCommand}"
                         ToolTip="打开选中已保存文件所在目录，或打开默认目录"/>
@@ -311,7 +313,27 @@
             </TextBlock>
         </Grid>
 
-        <Border Grid.Row="4" Margin="0,12,0,0" BorderBrush="{StaticResource BorderBrush}" BorderThickness="1"
+        <Border Grid.Row="4" Margin="0,8,0,0" Background="#FFF4DD" BorderBrush="#E2C48B"
+                BorderThickness="1" CornerRadius="6" Padding="10,6">
+            <Border.Style>
+                <Style TargetType="Border">
+                    <Style.Triggers>
+                        <DataTrigger Binding="{Binding ShutdownNotice}" Value="">
+                            <Setter Property="Visibility" Value="Collapsed"/>
+                        </DataTrigger>
+                    </Style.Triggers>
+                </Style>
+            </Border.Style>
+            <DockPanel>
+                <Button DockPanel.Dock="Right" Content="取消本次关机" Command="{Binding CancelShutdownCommand}"
+                        AutomationProperties.AutomationId="CancelShutdown" Margin="10,0,0,0"
+                        Visibility="{Binding IsShutdownPending, Converter={StaticResource BooleanToVisibility}}"/>
+                <TextBlock Text="{Binding ShutdownNotice}" TextWrapping="Wrap" VerticalAlignment="Center"
+                           AutomationProperties.LiveSetting="Polite"/>
+            </DockPanel>
+        </Border>
+
+        <Border Grid.Row="5" Margin="0,12,0,0" BorderBrush="{StaticResource BorderBrush}" BorderThickness="1"
                 Background="#EAF0F4" CornerRadius="6" Padding="12,9">
             <DockPanel LastChildFill="True">
                 <Button DockPanel.Dock="Right" Content="复制 RPC 密钥" Command="{Binding CopyRpcSecretCommand}"

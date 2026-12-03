@@ -5,6 +5,7 @@ using System.IO;
 using System.Net;
 using System.Net.Http;
 using System.Runtime.InteropServices;
+using System.Security;
 using System.Security.Cryptography;
 using System.Text.Json;
 using System.Windows;
@@ -15,11 +16,14 @@ namespace DownloadTool.ViewModels;
 
 internal sealed class MainWindowViewModel : ObservableObject
 {
-    public MainWindowViewModel(HttpDownloadService downloader, DownloadSettingsStore settingsStore, DownloadTaskStore taskStore)
+    public MainWindowViewModel(HttpDownloadService downloader, DownloadSettingsStore settingsStore, DownloadTaskStore taskStore,
+        Func<Task>? requestShutdown = null, Func<CancellationToken, Task>? waitForShutdown = null)
     {
         _downloader = downloader;
         _settingsStore = settingsStore;
         _taskStore = taskStore;
+        _requestShutdown = requestShutdown ?? WindowsDownloadActions.RequestShutdownAsync;
+        _waitForShutdown = waitForShutdown ?? WaitForShutdownAsync;
         try
         {
             _destination = settingsStore.Load();
@@ -27,7 +31,7 @@ internal sealed class MainWindowViewModel : ObservableObject
         catch (Exception error) when (error is IOException or InvalidDataException or UnauthorizedAccessException or JsonException)
         {
             _destination = new DownloadDestination(DownloadDestination.DefaultRoot);
-            _inputMessage = "无法读取下载分类设置，已使用默认目录。";
+            _inputMessage = "无法读取下载设置，已使用默认设置。";
         }
         AddDownloadCommand = new RelayCommand(ExecuteAddDownload, CanAddDownload);
         ChooseFolderCommand = new RelayCommand(ExecuteChooseFolder);
@@ -38,6 +42,7 @@ internal sealed class MainWindowViewModel : ObservableObject
         ContinueDownloadCommand = new RelayCommand(ExecuteContinueDownload, CanContinueDownload);
         ContinueAllDownloadsCommand = new RelayCommand(ExecuteContinueAllDownloads, CanContinueAllDownloads);
         CancelDownloadCommand = new RelayCommand(ExecuteCancelDownload, CanCancelDownload);
+        CancelShutdownCommand = new RelayCommand(ExecuteCancelShutdown, CanCancelShutdown);
         CopyRpcSecretCommand = new RelayCommand(ExecuteCopyRpcSecret, CanCopyRpcSecret);
         RestoreTasks();
     }
@@ -45,6 +50,13 @@ internal sealed class MainWindowViewModel : ObservableObject
     private readonly HttpDownloadService _downloader;
     private readonly DownloadSettingsStore _settingsStore;
     private readonly DownloadTaskStore _taskStore;
+    private static readonly TimeSpan ShutdownDelay = TimeSpan.FromSeconds(60);
+    private readonly Func<Task> _requestShutdown;
+    private readonly Func<CancellationToken, Task> _waitForShutdown;
+    private readonly HashSet<DownloadTaskViewModel> _shutdownBatch = [];
+    private CancellationTokenSource? _shutdownCancellation;
+    private Task _shutdownCountdown = Task.CompletedTask;
+    private string _shutdownNotice = "";
     private string _link = "";
     private string _inputMessage = "";
     private string _taskStorageWarning = "";
@@ -95,6 +107,14 @@ internal sealed class MainWindowViewModel : ObservableObject
 
     public string SaveFolder => _destination.RootFolder;
 
+    public string ShutdownNotice
+    {
+        get => _shutdownNotice;
+        private set => SetProperty(ref _shutdownNotice, value);
+    }
+
+    public bool IsShutdownPending => _shutdownCancellation is not null;
+
     public DownloadTaskViewModel? SelectedTask
     {
         get => _selectedTask;
@@ -128,6 +148,7 @@ internal sealed class MainWindowViewModel : ObservableObject
     public ICommand ContinueDownloadCommand { get; }
     public ICommand ContinueAllDownloadsCommand { get; }
     public ICommand CancelDownloadCommand { get; }
+    public ICommand CancelShutdownCommand { get; }
     public ICommand CopyRpcSecretCommand { get; }
 
     #endregion
@@ -169,8 +190,10 @@ internal sealed class MainWindowViewModel : ObservableObject
     private async Task StopQueueAsync()
     {
         _stopping = true;
+        CancelShutdownCountdown();
         PausePendingDownloads();
         await _downloadLoop;
+        await _shutdownCountdown;
         PersistTasks();
     }
 
@@ -256,17 +279,48 @@ internal sealed class MainWindowViewModel : ObservableObject
 
     private void ExecuteDownloadSettings()
     {
-        var dialog = new DownloadSettingsWindow(_destination, SaveDestination)
+        try
         {
-            Owner = Application.Current.MainWindow
-        };
-        dialog.ShowDialog();
+            var dialog = new DownloadSettingsWindow(_destination, WindowsDownloadActions.ReadStartupCommand() is not null,
+                SaveDownloadSettings) { Owner = Application.Current.MainWindow };
+            dialog.ShowDialog();
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or SecurityException)
+        {
+            InputMessage = "无法读取 Windows 自启动设置，请检查当前用户的访问权限。";
+        }
+    }
+
+    private void SaveDownloadSettings(DownloadDestination destination, bool startWithWindows)
+    {
+        string? previous = WindowsDownloadActions.ReadStartupCommand();
+        string? command = startWithWindows ? WindowsDownloadActions.GetStartupCommand() : null;
+        bool changed = !string.Equals(previous, command, StringComparison.OrdinalIgnoreCase);
+        if (changed)
+        {
+            WindowsDownloadActions.WriteStartupCommand(command);
+        }
+
+        try
+        {
+            SaveDestination(destination);
+        }
+        catch (Exception error) when (changed && error is IOException or UnauthorizedAccessException)
+        {
+            // 两项设置一起保存，写入本地设置失败时恢复原来的自启动项。
+            WindowsDownloadActions.WriteStartupCommand(previous);
+            throw;
+        }
     }
 
     private void SaveDestination(DownloadDestination destination)
     {
         _settingsStore.Save(destination);
         _destination = destination;
+        if (!destination.ShutdownAfterDownloads)
+        {
+            CancelShutdownCountdown();
+        }
         NotifyPropertyChanged(nameof(SaveFolder));
         NotifyPropertyChanged(nameof(ThreadCount));
         InputMessage = "";
@@ -393,6 +447,10 @@ internal sealed class MainWindowViewModel : ObservableObject
         {
             CancelAndDiscard(selected);
             PersistTasks();
+            if (_downloadLoop.IsCompleted)
+            {
+                FinishShutdownBatch();
+            }
         }
     }
 
@@ -465,11 +523,88 @@ internal sealed class MainWindowViewModel : ObservableObject
 
     private void StartUpdatedQueue()
     {
+        CancelShutdownCountdown();
+        ShutdownNotice = "";
+        _shutdownBatch.UnionWith(Tasks.Where(task => task.State == DownloadState.Queued));
         PersistTasks();
         if (_downloadLoop.IsCompleted)
         {
             _downloadLoop = ProcessQueueAsync();
         }
+    }
+
+    private void FinishShutdownBatch()
+    {
+        if (_stopping || _shutdownBatch.Count == 0 || _shutdownBatch.Any(task => task.State == DownloadState.Paused))
+        {
+            return;
+        }
+
+        // 仅检查本轮入队的结果，历史失败记录不影响新一轮。未完成的暂停任务仍会阻止关机。
+        bool succeeded = _shutdownBatch.All(task => task.State == DownloadState.Completed);
+        _shutdownBatch.Clear();
+        if (!succeeded || !_destination.ShutdownAfterDownloads || Tasks.Any(task => task.State == DownloadState.Paused))
+        {
+            return;
+        }
+
+        var cancellation = new CancellationTokenSource();
+        SetShutdownCancellation(cancellation);
+        ShutdownNotice = $"下载已全部完成。电脑将于 {DateTime.Now.Add(ShutdownDelay):HH:mm:ss} 自动关机。";
+        _shutdownCountdown = ShutDownAfterDelayAsync(cancellation);
+    }
+
+    private static Task WaitForShutdownAsync(CancellationToken cancellationToken) => Task.Delay(ShutdownDelay, cancellationToken);
+
+    private async Task ShutDownAfterDelayAsync(CancellationTokenSource cancellation)
+    {
+        using (cancellation)
+        {
+            try
+            {
+                await _waitForShutdown(cancellation.Token);
+                cancellation.Token.ThrowIfCancellationRequested();
+                SetShutdownCancellation(null);
+                await _requestShutdown();
+                ShutdownNotice = "已向 Windows 请求关机。";
+            }
+            catch (OperationCanceledException) when (cancellation.IsCancellationRequested)
+            {
+                // 取消方已经清除倒计时提示。
+            }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException or Win32Exception)
+            {
+                SetShutdownCancellation(null);
+                ShutdownNotice = "Windows 未接受关机请求，请检查当前用户的关机权限。";
+            }
+        }
+    }
+
+    private bool CanCancelShutdown() => IsShutdownPending;
+
+    private void ExecuteCancelShutdown()
+    {
+        if (IsShutdownPending)
+        {
+            CancelShutdownCountdown();
+            ShutdownNotice = "已取消本次自动关机。";
+        }
+    }
+
+    private void CancelShutdownCountdown()
+    {
+        if (_shutdownCancellation is { } cancellation)
+        {
+            SetShutdownCancellation(null);
+            ShutdownNotice = "";
+            cancellation.Cancel();
+        }
+    }
+
+    private void SetShutdownCancellation(CancellationTokenSource? cancellation)
+    {
+        SetProperty(ref _shutdownCancellation, cancellation, nameof(IsShutdownPending));
+        CommandManager.InvalidateRequerySuggested();
     }
 
     private async Task ProcessQueueAsync()
@@ -536,6 +671,7 @@ internal sealed class MainWindowViewModel : ObservableObject
                 }
             }
         }
+        FinishShutdownBatch();
     }
 
     #endregion

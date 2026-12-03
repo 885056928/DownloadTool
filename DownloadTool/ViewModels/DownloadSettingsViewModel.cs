@@ -1,4 +1,5 @@
 using System.IO;
+using System.Security;
 using System.Windows;
 using System.Windows.Input;
 using DownloadTool.Services;
@@ -8,12 +9,15 @@ namespace DownloadTool.ViewModels;
 
 internal sealed class DownloadSettingsViewModel : ObservableObject
 {
-    public DownloadSettingsViewModel(DownloadDestination current, Action<DownloadDestination> save, Action close)
+    public DownloadSettingsViewModel(DownloadDestination current, bool startWithWindows,
+        Action<DownloadDestination, bool> save, Action close)
     {
         _current = current;
         _save = save;
         _close = close;
         RootFolder = current.RootFolder;
+        _startWithWindows = startWithWindows;
+        _shutdownAfterDownloads = current.ShutdownAfterDownloads;
         _separateCategories = current.SeparateCategories;
         Categories = Enum.GetValues<DownloadCategory>()
             .Select(category => new CategoryFolderViewModel(category, current))
@@ -22,9 +26,11 @@ internal sealed class DownloadSettingsViewModel : ObservableObject
     }
 
     private readonly DownloadDestination _current;
-    private readonly Action<DownloadDestination> _save;
+    private readonly Action<DownloadDestination, bool> _save;
     private readonly Action _close;
     private bool _separateCategories;
+    private bool _startWithWindows;
+    private bool _shutdownAfterDownloads;
     private string _errorMessage = "";
 
     #region 属性
@@ -32,6 +38,18 @@ internal sealed class DownloadSettingsViewModel : ObservableObject
     public string RootFolder { get; }
     public IReadOnlyList<CategoryFolderViewModel> Categories { get; }
     public string ErrorMessage => _errorMessage;
+
+    public bool StartWithWindows
+    {
+        get => _startWithWindows;
+        set => SetProperty(ref _startWithWindows, value);
+    }
+
+    public bool ShutdownAfterDownloads
+    {
+        get => _shutdownAfterDownloads;
+        set => SetProperty(ref _shutdownAfterDownloads, value);
+    }
 
     public bool SeparateCategories
     {
@@ -55,11 +73,16 @@ internal sealed class DownloadSettingsViewModel : ObservableObject
             .ToDictionary(item => item.Category, item => item.CustomFolder!);
         try
         {
-            _save(_current with { SeparateCategories = SeparateCategories, CategoryFolders = folders });
+            _save(_current with
+            {
+                SeparateCategories = SeparateCategories,
+                CategoryFolders = folders,
+                ShutdownAfterDownloads = ShutdownAfterDownloads
+            }, StartWithWindows);
         }
-        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or SecurityException)
         {
-            SetProperty(ref _errorMessage, "无法保存分类设置，请检查应用设置目录的写入权限。", nameof(ErrorMessage));
+            SetProperty(ref _errorMessage, $"无法保存设置。{error.Message}", nameof(ErrorMessage));
             return;
         }
         _close();

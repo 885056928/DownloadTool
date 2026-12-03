@@ -8,7 +8,12 @@ using DownloadTool.ViewModels;
 
 internal static class BatchDownloadTests
 {
-    public static Task RunAsync(string origin, byte[] content) => RunOnDispatcherAsync(() => CheckBatchAsync(origin, content));
+    public static Task RunAsync(string origin, byte[] content) => RunOnDispatcherAsync(async () =>
+    {
+        await CheckWindowsSettingsControlsAsync();
+        await CheckBatchAsync(origin, content);
+        await CheckAutomaticShutdownAsync(origin);
+    });
 
     public static Task RunRestartAsync(DownloadRequest request, DownloadRequest queued, byte[] content, byte[] queuedContent,
         Action allowResume, Func<long> resumedBytes) =>
@@ -121,6 +126,123 @@ internal static class BatchDownloadTests
         {
             window?.Close();
             await model.StopAsync();
+            Directory.Delete(folder, recursive: true);
+        }
+    }
+
+    private static async Task CheckWindowsSettingsControlsAsync()
+    {
+        var destination = new DownloadDestination(DownloadDestination.DefaultRoot);
+        var window = new DownloadSettingsWindow(destination, false, (_, _) => { });
+        try
+        {
+            var startup = window.FindName("StartWithWindowsOption") as CheckBox;
+            var shutdown = window.FindName("ShutdownAfterDownloadsOption") as CheckBox;
+            Require(startup?.IsChecked == false && shutdown?.IsChecked == false, "两个开关应默认关闭");
+            bool savedStartup = false;
+            bool savedShutdown = false;
+            var settings = new DownloadSettingsViewModel(destination, false, (value, start) =>
+            {
+                savedStartup = start;
+                savedShutdown = value.ShutdownAfterDownloads;
+            }, () => { });
+            window.DataContext = settings;
+            await Dispatcher.Yield(DispatcherPriority.Loaded);
+            startup!.SetCurrentValue(CheckBox.IsCheckedProperty, true);
+            shutdown!.SetCurrentValue(CheckBox.IsCheckedProperty, true);
+            await Dispatcher.Yield(DispatcherPriority.Loaded);
+            settings.SaveCommand.Execute(null);
+            Require(savedStartup && savedShutdown, "保存应提交两个开关的选择");
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
+    private static async Task CheckAutomaticShutdownAsync(string origin)
+    {
+        string folder = Directory.CreateTempSubdirectory("DownloadTool-shutdown-tests-").FullName;
+        var settings = new DownloadSettingsStore(Path.Combine(folder, "settings.json"));
+        var store = new DownloadTaskStore(Path.Combine(folder, "tasks.dat"));
+        using var downloader = new HttpDownloadService();
+        var countdowns = new List<(TaskCompletionSource Gate, CancellationToken Token)>();
+        var shutdownRequested = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        int shutdownRequests = 0;
+
+        Task WaitForShutdown(CancellationToken token)
+        {
+            var gate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            countdowns.Add((gate, token));
+            return gate.Task.WaitAsync(token);
+        }
+
+        Task RequestShutdown()
+        {
+            shutdownRequests++;
+            shutdownRequested.TrySetResult();
+            return Task.CompletedTask;
+        }
+
+        settings.Save(new DownloadDestination(folder));
+        var disabled = new MainWindowViewModel(downloader, settings, store, RequestShutdown, WaitForShutdown);
+        MainWindowViewModel? enabled = null;
+        try
+        {
+            disabled.Enqueue(DownloadRequest.Create(origin + "/manual?shutdown-off"));
+            await WaitForTaskAsync(disabled.Tasks[^1], task => task.State == DownloadState.Completed);
+            Require(countdowns.Count == 0, "默认设置不会在任务完成后触发倒计时");
+            await disabled.StopAsync();
+
+            settings.Save(new DownloadDestination(folder, ShutdownAfterDownloads: true));
+            Require(settings.Load().ShutdownAfterDownloads, "自动关机选项应保存并重载");
+            enabled = new MainWindowViewModel(downloader, settings, store, RequestShutdown, WaitForShutdown);
+            enabled.Link = $"{origin}/blocked\n{origin}/manual?after-failure";
+            enabled.AddDownloadCommand.Execute(null);
+            await WaitForTaskAsync(enabled.Tasks[^1], task => task.State == DownloadState.Completed);
+            Require(countdowns.Count == 0, "本轮有失败任务时不应触发自动关机");
+
+            enabled.Enqueue(DownloadRequest.Create(origin + "/manual?cancel-shutdown"));
+            await WaitForTaskAsync(enabled.Tasks[^1], task => task.State == DownloadState.Completed);
+            Require(countdowns.Count == 1 && enabled.CancelShutdownCommand.CanExecute(null), "任务全部完成后应进入可取消倒计时");
+            enabled.CancelShutdownCommand.Execute(null);
+            Require(countdowns[^1].Token.IsCancellationRequested && !enabled.IsShutdownPending,
+                "取消本次关机应立即取消倒计时");
+
+            enabled.Enqueue(DownloadRequest.Create(origin + "/manual?second-countdown"));
+            await WaitForTaskAsync(enabled.Tasks[^1], task => task.State == DownloadState.Completed);
+            Require(countdowns.Count == 2, "取消本次关机不会清除以后批次的设置");
+            enabled.Link = $"{origin}/stream?new-during-countdown\n{origin}/manual?queued-before-cancel";
+            enabled.AddDownloadCommand.Execute(null);
+            var streaming = enabled.Tasks[^2];
+            await WaitForTaskAsync(streaming, task => task.ProgressText.EndsWith("已接收", StringComparison.Ordinal));
+            Require(countdowns[^1].Token.IsCancellationRequested && !enabled.IsShutdownPending,
+                "加入新任务应取消尚未到期的关机倒计时");
+            enabled.PauseAllDownloadsCommand.Execute(null);
+            await WaitForTaskAsync(streaming, task => task.State == DownloadState.Paused);
+            Require(countdowns.Count == 2, "任务暂停时不应触发自动关机");
+            enabled.SelectedTask = streaming;
+            enabled.CancelDownloadCommand.Execute(null);
+            enabled.ContinueAllDownloadsCommand.Execute(null);
+            await WaitForTaskAsync(enabled.Tasks[^1], task => task.State == DownloadState.Completed);
+            Require(countdowns.Count == 2 && shutdownRequests == 0, "本轮有已取消任务时不应关机");
+
+            enabled.Link = $"{origin}/manual?final-one\n{origin}/manual?final-two";
+            enabled.AddDownloadCommand.Execute(null);
+            await WaitForTaskAsync(enabled.Tasks[^1], task => task.State == DownloadState.Completed);
+            Require(countdowns.Count == 3 && shutdownRequests == 0, "完整一轮下载只启动一次倒计时");
+            countdowns[^1].Gate.SetResult();
+            await shutdownRequested.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            Require(shutdownRequests == 1, "倒计时结束时只请求一次关机");
+            Console.WriteLine("PASS 开机自启动和自动关机选项、保存重载、成功才关机及倒计时取消");
+        }
+        finally
+        {
+            await disabled.StopAsync();
+            if (enabled is not null)
+            {
+                await enabled.StopAsync();
+            }
             Directory.Delete(folder, recursive: true);
         }
     }

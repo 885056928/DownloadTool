@@ -7,7 +7,8 @@ internal sealed record DownloadDestination(
     string RootFolder,
     bool SeparateCategories = false,
     IReadOnlyDictionary<DownloadCategory, string>? CategoryFolders = null,
-    int ThreadCount = DownloadDestination.DefaultThreadCount)
+    int ThreadCount = DownloadDestination.DefaultThreadCount,
+    bool ShutdownAfterDownloads = false)
 {
     public const int DefaultThreadCount = 4;
 

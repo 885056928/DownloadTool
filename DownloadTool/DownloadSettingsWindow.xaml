@@ -1,7 +1,7 @@
 <Window x:Class="DownloadTool.DownloadSettingsWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="下载分类设置" Width="680" SizeToContent="Height" ResizeMode="NoResize"
+        Title="下载设置" Width="680" SizeToContent="Height" ResizeMode="NoResize"
         WindowStartupLocation="CenterOwner" ShowInTaskbar="False" Background="#F1F5F8"
         Foreground="#172B3A" FontFamily="Segoe UI, Microsoft YaHei UI" FontSize="14"
         UseLayoutRounding="True">
@@ -12,6 +12,14 @@
         </Style>
     </Window.Resources>
     <StackPanel Margin="24,18,24,20">
+        <CheckBox x:Name="StartWithWindowsOption" Content="开机自启动" IsChecked="{Binding StartWithWindows}"
+                  AutomationProperties.AutomationId="StartWithWindows" Margin="0,0,0,8"
+                  ToolTip="当前 Windows 用户登录后启动下载工具。"/>
+        <CheckBox x:Name="ShutdownAfterDownloadsOption" Content="下载完成后自动关机" IsChecked="{Binding ShutdownAfterDownloads}"
+                  AutomationProperties.AutomationId="ShutdownAfterDownloads" Margin="0,0,0,4"/>
+        <TextBlock Foreground="#4B6273" TextWrapping="Wrap" Margin="0,0,0,12"
+                   Text="本轮任务全部成功后，主窗口会显示可取消的 60 秒关机倒计时。"/>
+        <Separator Margin="0,0,0,10"/>
         <CheckBox Content="按文件类别保存到不同文件夹" IsChecked="{Binding SeparateCategories}"
                   AutomationProperties.AutomationId="SeparateCategories" FontWeight="SemiBold"
                   VerticalContentAlignment="Center" Margin="0,0,0,8"/>
