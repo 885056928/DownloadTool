@@ -34,6 +34,7 @@ internal sealed class MainWindowViewModel : ObservableObject
         OpenFolderCommand = new RelayCommand(ExecuteOpenFolder);
         DownloadSettingsCommand = new RelayCommand(ExecuteDownloadSettings);
         PauseDownloadCommand = new RelayCommand(ExecutePauseDownload, CanPauseDownload);
+        PauseAllDownloadsCommand = new RelayCommand(ExecutePauseAllDownloads, CanPauseAllDownloads);
         ContinueDownloadCommand = new RelayCommand(ExecuteContinueDownload, CanContinueDownload);
         CancelDownloadCommand = new RelayCommand(ExecuteCancelDownload, CanCancelDownload);
         CopyRpcSecretCommand = new RelayCommand(ExecuteCopyRpcSecret, CanCopyRpcSecret);
@@ -122,6 +123,7 @@ internal sealed class MainWindowViewModel : ObservableObject
     public ICommand OpenFolderCommand { get; }
     public ICommand DownloadSettingsCommand { get; }
     public ICommand PauseDownloadCommand { get; }
+    public ICommand PauseAllDownloadsCommand { get; }
     public ICommand ContinueDownloadCommand { get; }
     public ICommand CancelDownloadCommand { get; }
     public ICommand CopyRpcSecretCommand { get; }
@@ -165,16 +167,7 @@ internal sealed class MainWindowViewModel : ObservableObject
     private async Task StopQueueAsync()
     {
         _stopping = true;
-        foreach (var task in Tasks.Where(task => task.State == DownloadState.Queued))
-        {
-            task.Pause();
-        }
-
-        if (_activeTask?.State == DownloadState.Downloading)
-        {
-            _activeTask.RequestPause();
-        }
-        _activeCancellation?.Cancel();
+        PausePendingDownloads();
         await _downloadLoop;
         PersistTasks();
     }
@@ -317,9 +310,40 @@ internal sealed class MainWindowViewModel : ObservableObject
     {
         if (SelectedTask is { State: DownloadState.Downloading } task && task == _activeTask)
         {
-            task.RequestPause();
-            _activeCancellation?.Cancel();
+            PauseActiveDownload();
         }
+    }
+
+    private bool CanPauseAllDownloads() => !_stopping &&
+        (_activeTask?.State == DownloadState.Downloading || Tasks.Any(task => task.State == DownloadState.Queued));
+
+    private void ExecutePauseAllDownloads()
+    {
+        if (CanPauseAllDownloads())
+        {
+            PausePendingDownloads();
+            PersistTasks();
+        }
+    }
+
+    private void PausePendingDownloads()
+    {
+        // 先暂停队列中的任务，避免当前传输退出后立即启动下一项。
+        foreach (var task in Tasks.Where(task => task.State == DownloadState.Queued))
+        {
+            task.Pause();
+        }
+
+        PauseActiveDownload();
+    }
+
+    private void PauseActiveDownload()
+    {
+        if (_activeTask?.State == DownloadState.Downloading)
+        {
+            _activeTask.RequestPause();
+        }
+        _activeCancellation?.Cancel();
     }
 
     private bool CanContinueDownload() => !_stopping &&

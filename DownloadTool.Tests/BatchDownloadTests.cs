@@ -136,11 +136,25 @@ internal static class BatchDownloadTests
         using var downloader = new HttpDownloadService();
         var original = new MainWindowViewModel(downloader, settings, store);
         MainWindowViewModel? reopened = null;
+        MainWindow? window = null;
         try
         {
+            window = new MainWindow { DataContext = original };
+            await Dispatcher.Yield(DispatcherPriority.Loaded);
+            var pauseAll = (window.FindName("PauseAllDownloadsButton") as Button)?.Command
+                ?? throw new InvalidOperationException("任务列表应提供绑定到命令的暂停全部按钮");
+            Require(!pauseAll.CanExecute(null), "空任务列表时应禁用暂停全部");
+
             string activeId = original.Enqueue(request);
             string queuedId = original.Enqueue(queued);
             await WaitForTaskAsync(original.Tasks[0], task => task.Percentage > 0);
+            Require(original.SelectedTask is null && pauseAll.CanExecute(null), "暂停全部应可在未选中任务时执行");
+            pauseAll.Execute(null);
+            await WaitForTaskAsync(original.Tasks[0], task => task.State == DownloadState.Paused);
+            Require(original.Tasks.All(task => task.State == DownloadState.Paused) && !pauseAll.CanExecute(null),
+                "应暂停当前传输和排队中的任务，并在没有可暂停任务时禁用按钮");
+            Console.WriteLine("PASS 暂停全部同时暂停当前传输和排队任务");
+
             await original.StopAsync();
             long written = Directory.EnumerateFiles(folder, ".download-*.part").Sum(path => new FileInfo(path).Length);
             Require(written > 0 && written < content.Length, "关闭时应留下实际写入的分段");
@@ -173,6 +187,7 @@ internal static class BatchDownloadTests
         }
         finally
         {
+            window?.Close();
             await original.StopAsync();
             if (reopened is not null)
             {
