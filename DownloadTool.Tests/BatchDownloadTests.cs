@@ -8,7 +8,13 @@ using DownloadTool.ViewModels;
 
 internal static class BatchDownloadTests
 {
-    public static Task RunAsync(string origin, byte[] content)
+    public static Task RunAsync(string origin, byte[] content) => RunOnDispatcherAsync(() => CheckBatchAsync(origin, content));
+
+    public static Task RunRestartAsync(DownloadRequest request, DownloadRequest queued, byte[] content,
+        Action allowResume, Func<long> resumedBytes) =>
+        RunOnDispatcherAsync(() => CheckRestartAsync(request, queued, content, allowResume, resumedBytes));
+
+    private static Task RunOnDispatcherAsync(Func<Task> check)
     {
         var completion = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var uiThread = new Thread(() =>
@@ -19,7 +25,7 @@ internal static class BatchDownloadTests
             {
                 try
                 {
-                    await CheckBatchAsync(origin, content);
+                    await check();
                     completion.SetResult();
                 }
                 catch (Exception error)
@@ -44,7 +50,8 @@ internal static class BatchDownloadTests
         using var downloader = new HttpDownloadService();
         var settings = new DownloadSettingsStore(Path.Combine(folder, "settings.json"));
         settings.Save(new DownloadDestination(folder));
-        var model = new MainWindowViewModel(downloader, settings);
+        var store = new DownloadTaskStore(Path.Combine(folder, "tasks.dat"));
+        var model = new MainWindowViewModel(downloader, settings, store);
         var completed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         const string invalidLink = "file:///invalid.txt";
         const string invalidThunderLink = "thunder://not-base64!";
@@ -96,12 +103,105 @@ internal static class BatchDownloadTests
             model.AddDownloadCommand.Execute(null);
             Require(model.Tasks.Count == 3 && model.Link == invalidLinks, "只提交无效链接时不应新增任务");
             Console.WriteLine("PASS 普通链接和迅雷链接混合批量下载、顺序、去重、无效链接提示和失败后继续");
+
+            model.Enqueue(DownloadRequest.Create(origin + "/stream", "单连接.txt"));
+            var streaming = model.Tasks[^1];
+            await WaitForTaskAsync(streaming, task =>
+                task.ProgressText != "0 B 已接收" && task.ProgressText.EndsWith("已接收", StringComparison.Ordinal));
+            await model.StopAsync();
+            var restored = new MainWindowViewModel(downloader, settings, store);
+            var restoredStream = restored.Tasks[^1];
+            Require(restoredStream.Id == streaming.Id && restoredStream.State == DownloadState.Paused &&
+                restoredStream.Percentage == 0 && restoredStream.StatusText.Contains("从头下载"),
+                "不支持断点续传时应保留任务并明确提示从头下载");
+            await restored.StopAsync();
+            Console.WriteLine("PASS 不可续传的任务重启后仍可见，并提示从头下载");
         }
         finally
         {
             window?.Close();
             await model.StopAsync();
             Directory.Delete(folder, recursive: true);
+        }
+    }
+
+    private static async Task CheckRestartAsync(DownloadRequest request, DownloadRequest queued, byte[] content,
+        Action allowResume, Func<long> resumedBytes)
+    {
+        string folder = Directory.CreateTempSubdirectory("DownloadTool-restart-tests-").FullName;
+        var settings = new DownloadSettingsStore(Path.Combine(folder, "settings.json"));
+        settings.Save(new DownloadDestination(folder));
+        string taskPath = Path.Combine(folder, "tasks.dat");
+        var store = new DownloadTaskStore(taskPath);
+        using var downloader = new HttpDownloadService();
+        var original = new MainWindowViewModel(downloader, settings, store);
+        MainWindowViewModel? reopened = null;
+        try
+        {
+            string activeId = original.Enqueue(request);
+            string queuedId = original.Enqueue(queued);
+            await WaitForTaskAsync(original.Tasks[0], task => task.Percentage > 0);
+            await original.StopAsync();
+            long written = Directory.EnumerateFiles(folder, ".download-*.part").Sum(path => new FileInfo(path).Length);
+            Require(written > 0 && written < content.Length, "关闭时应留下实际写入的分段");
+
+            settings.Save(new DownloadDestination(Path.Combine(folder, "new-default"), ThreadCount: 8));
+            string encrypted = Encoding.UTF8.GetString(File.ReadAllBytes(taskPath));
+            Require(!encrypted.Contains("signature=local-only") && !encrypted.Contains("session=range-test"),
+                "任务文件不应包含明文的临时链接参数或网盘会话头");
+            reopened = new MainWindowViewModel(downloader, settings, new DownloadTaskStore(taskPath));
+            Require(reopened.Tasks.Select(task => task.Id).SequenceEqual([activeId, queuedId]), "重启后应恢复原队列和任务 ID");
+            var active = reopened.Tasks[0];
+            Require(reopened.Tasks.All(task => task.State == DownloadState.Paused && task.Folder == folder),
+                "重启后应保留任务原目录，并等待用户继续");
+            Require(active.Segments.Count == 4 && Math.Abs(active.Percentage - written * 100.0 / content.Length) < 0.00001,
+                "重启后应从磁盘恢复实际下载进度和分段");
+            reopened.SelectedTask = reopened.Tasks[1];
+            reopened.CancelDownloadCommand.Execute(null);
+            allowResume();
+            reopened.SelectedTask = active;
+            reopened.ContinueDownloadCommand.Execute(null);
+            await WaitForTaskAsync(active, task => task.State is DownloadState.Failed or DownloadState.Completed);
+            Require(active.State == DownloadState.Completed && File.ReadAllBytes(active.SavedPath!).SequenceEqual(content) &&
+                resumedBytes() + written == content.Length, "继续后应只下载缺失字节并完整保存文件");
+            await reopened.StopAsync();
+            var history = new MainWindowViewModel(downloader, settings, new DownloadTaskStore(taskPath));
+            Require(history.Tasks is [{ State: DownloadState.Completed }] && history.Tasks[0].SavedPath == active.SavedPath,
+                "完成的任务应保留保存路径，取消的任务应从下次启动的列表移除");
+            await history.StopAsync();
+            Console.WriteLine("PASS 关闭后恢复任务、进度和保存路径，继续只下载缺失字节");
+        }
+        finally
+        {
+            await original.StopAsync();
+            if (reopened is not null)
+            {
+                await reopened.StopAsync();
+            }
+            Directory.Delete(folder, recursive: true);
+        }
+    }
+
+    private static async Task WaitForTaskAsync(DownloadTaskViewModel task, Func<DownloadTaskViewModel, bool> ready)
+    {
+        var completion = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        void Check(object? sender, System.ComponentModel.PropertyChangedEventArgs args)
+        {
+            if (ready(task))
+            {
+                completion.TrySetResult();
+            }
+        }
+
+        task.PropertyChanged += Check;
+        try
+        {
+            Check(null, new System.ComponentModel.PropertyChangedEventArgs(null));
+            await completion.Task.WaitAsync(TimeSpan.FromSeconds(8));
+        }
+        finally
+        {
+            task.PropertyChanged -= Check;
         }
     }
 

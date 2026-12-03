@@ -23,6 +23,27 @@ internal sealed class DownloadCheckpoint
     public FileStream Acquire() => new(_prefix + ".lock", FileMode.OpenOrCreate, FileAccess.ReadWrite,
         FileShare.None, 1, FileOptions.DeleteOnClose);
 
+    public DownloadProgress? ReadProgress(string fileName, DownloadCategory category)
+    {
+        var saved = ReadManifest();
+        if (saved is null || saved.Length < saved.SegmentCount ||
+            !DownloadDestination.SupportedThreadCounts.Contains(saved.SegmentCount))
+        {
+            return null;
+        }
+
+        // 用实际分段文件的长度恢复显示，继续下载时仍会重新校验源文件版本。
+        var segments = CreateSegments(saved.Length, saved.SegmentCount)
+            .Select(segment => new DownloadSegmentProgress(segment.Written, segment.Length)).ToArray();
+        if (segments.Any(segment => segment.BytesReceived > segment.TotalBytes))
+        {
+            return null;
+        }
+
+        return new DownloadProgress(fileName, segments.Sum(segment => segment.BytesReceived), saved.Length,
+            true, 0, category, segments);
+    }
+
     public DownloadSegment[] Prepare(long length, Uri resource, string validator, int segmentCount)
     {
         // ETag 只在同一资源内有意义，重定向目标变化时不能把旧分段拼到新文件。
@@ -93,7 +114,7 @@ internal sealed class DownloadCheckpoint
             using var stream = File.OpenRead(ManifestPath);
             return JsonSerializer.Deserialize<Manifest>(stream);
         }
-        catch (FileNotFoundException)
+        catch (Exception error) when (error is FileNotFoundException or DirectoryNotFoundException)
         {
             return null;
         }

@@ -2,6 +2,7 @@ using System.ComponentModel;
 using System.IO;
 using System.Net.Sockets;
 using System.Security.Cryptography;
+using System.Security.Principal;
 using System.Windows;
 using System.Windows.Threading;
 using DownloadTool.Services;
@@ -17,6 +18,8 @@ public partial class App : Application
     private readonly HttpDownloadService _downloader = new();
     private MainWindowViewModel? _viewModel;
     private AriaRpcServer? _rpcServer;
+    private Mutex? _instanceMutex;
+    private bool _ownsInstance;
     private Task _rpcStart = Task.CompletedTask;
     private bool _closing;
     private bool _readyToClose;
@@ -25,14 +28,43 @@ public partial class App : Application
     {
         base.OnStartup(e);
 
+        // 同一 Windows 用户的任务队列只能有一个写入者，避免多个窗口各自覆盖任务列表。
+        using var identity = WindowsIdentity.GetCurrent();
+        _instanceMutex = new Mutex(false, $@"Global\DownloadTool.{identity.User?.Value ?? identity.Name}");
+        try
+        {
+            _ownsInstance = _instanceMutex.WaitOne(0);
+        }
+        catch (AbandonedMutexException)
+        {
+            _ownsInstance = true;
+        }
+        if (!_ownsInstance)
+        {
+            MessageBox.Show("下载工具已经运行，请切换到已打开的窗口。", "下载工具");
+            Shutdown();
+            return;
+        }
+
         var settings = new DownloadSettingsStore(Path.Combine(AppDataFolder, "download-settings.json"));
-        var model = new MainWindowViewModel(_downloader, settings);
+        var tasks = new DownloadTaskStore(Path.Combine(AppDataFolder, "download-tasks.dat"));
+        var model = new MainWindowViewModel(_downloader, settings, tasks);
         _viewModel = model;
         var window = new MainWindow { DataContext = model };
         MainWindow = window;
         window.Closing += OnMainWindowClosing;
         window.Show();
         _rpcStart = StartRpcAsync(model);
+    }
+
+    protected override void OnExit(ExitEventArgs e)
+    {
+        if (_ownsInstance)
+        {
+            _instanceMutex!.ReleaseMutex();
+        }
+        _instanceMutex?.Dispose();
+        base.OnExit(e);
     }
 
     private async Task StartRpcAsync(MainWindowViewModel viewModel)

@@ -5,6 +5,7 @@ using System.IO;
 using System.Net;
 using System.Net.Http;
 using System.Runtime.InteropServices;
+using System.Security.Cryptography;
 using System.Text.Json;
 using System.Windows;
 using System.Windows.Input;
@@ -14,10 +15,11 @@ namespace DownloadTool.ViewModels;
 
 internal sealed class MainWindowViewModel : ObservableObject
 {
-    public MainWindowViewModel(HttpDownloadService downloader, DownloadSettingsStore settingsStore)
+    public MainWindowViewModel(HttpDownloadService downloader, DownloadSettingsStore settingsStore, DownloadTaskStore taskStore)
     {
         _downloader = downloader;
         _settingsStore = settingsStore;
+        _taskStore = taskStore;
         try
         {
             _destination = settingsStore.Load();
@@ -35,12 +37,16 @@ internal sealed class MainWindowViewModel : ObservableObject
         ContinueDownloadCommand = new RelayCommand(ExecuteContinueDownload, CanContinueDownload);
         CancelDownloadCommand = new RelayCommand(ExecuteCancelDownload, CanCancelDownload);
         CopyRpcSecretCommand = new RelayCommand(ExecuteCopyRpcSecret, CanCopyRpcSecret);
+        RestoreTasks();
     }
 
     private readonly HttpDownloadService _downloader;
     private readonly DownloadSettingsStore _settingsStore;
+    private readonly DownloadTaskStore _taskStore;
     private string _link = "";
     private string _inputMessage = "";
+    private string _taskStorageWarning = "";
+    private bool _taskStoreUnreadable;
     private DownloadDestination _destination;
     private string _rpcStatus = "正在启动本机服务";
     private string? _rpcSecret;
@@ -48,6 +54,7 @@ internal sealed class MainWindowViewModel : ObservableObject
     private DownloadTaskViewModel? _activeTask;
     private CancellationTokenSource? _activeCancellation;
     private Task _downloadLoop = Task.CompletedTask;
+    private Task? _stopTask;
     private bool _stopping;
 
     #region 属性
@@ -79,7 +86,8 @@ internal sealed class MainWindowViewModel : ObservableObject
 
     public string InputMessage
     {
-        get => _inputMessage;
+        get => string.IsNullOrEmpty(_taskStorageWarning) ? _inputMessage :
+            string.IsNullOrEmpty(_inputMessage) ? _taskStorageWarning : $"{_inputMessage} {_taskStorageWarning}";
         private set => SetProperty(ref _inputMessage, value);
     }
 
@@ -129,13 +137,19 @@ internal sealed class MainWindowViewModel : ObservableObject
             throw new OperationCanceledException();
         }
 
+        string id = AddTask(request);
+        StartUpdatedQueue();
+        return id;
+    }
+
+    private string AddTask(DownloadRequest request)
+    {
         // 同一目录下的未结束任务共用断点，避免重复添加时多个任务争用同一组分段。
         if (Tasks.FirstOrDefault(task => task.Matches(request, SaveFolder)) is { } existing)
         {
             if (existing.State is DownloadState.Paused or DownloadState.Failed)
             {
                 existing.Requeue(request);
-                StartQueue();
             }
             return existing.Id;
         }
@@ -143,16 +157,17 @@ internal sealed class MainWindowViewModel : ObservableObject
         // 下载任务保留添加时的目录和分类设置，前台调整只应用于后续任务。
         var task = new DownloadTaskViewModel(request, _destination);
         Tasks.Add(task);
-        StartQueue();
         return task.Id;
     }
 
-    public Task StopAsync()
+    public Task StopAsync() => _stopTask ??= StopQueueAsync();
+
+    private async Task StopQueueAsync()
     {
         _stopping = true;
         foreach (var task in Tasks.Where(task => task.State == DownloadState.Queued))
         {
-            task.Cancel();
+            task.Pause();
         }
 
         if (_activeTask?.State == DownloadState.Downloading)
@@ -160,7 +175,8 @@ internal sealed class MainWindowViewModel : ObservableObject
             _activeTask.RequestPause();
         }
         _activeCancellation?.Cancel();
-        return _downloadLoop;
+        await _downloadLoop;
+        PersistTasks();
     }
 
     public void SetRpcReady(string secret)
@@ -210,7 +226,7 @@ internal sealed class MainWindowViewModel : ObservableObject
 
             if (seen.Add(request.Address))
             {
-                Enqueue(request);
+                AddTask(request);
             }
         }
 
@@ -220,6 +236,10 @@ internal sealed class MainWindowViewModel : ObservableObject
             InputMessage = lineNumber == 1
                 ? firstError
                 : $"已保留 {invalidLines.Count} 条无效链接，首条原在第 {firstInvalidLine} 行。{firstError}";
+        }
+        if (seen.Count > 0)
+        {
+            StartUpdatedQueue();
         }
     }
 
@@ -310,7 +330,7 @@ internal sealed class MainWindowViewModel : ObservableObject
         if (SelectedTask is { } task && CanContinueDownload())
         {
             task.Requeue(task.Request);
-            StartQueue();
+            StartUpdatedQueue();
         }
     }
 
@@ -327,6 +347,7 @@ internal sealed class MainWindowViewModel : ObservableObject
         else if (SelectedTask is { } selected && CanCancelDownload())
         {
             CancelAndDiscard(selected);
+            PersistTasks();
         }
     }
 
@@ -358,8 +379,48 @@ internal sealed class MainWindowViewModel : ObservableObject
         }
     }
 
-    private void StartQueue()
+    private void RestoreTasks()
     {
+        try
+        {
+            var restored = _taskStore.Load().Select(snapshot => new DownloadTaskViewModel(snapshot)).ToArray();
+            foreach (var task in restored)
+            {
+                Tasks.Add(task);
+            }
+        }
+        catch (Exception error) when (error is IOException or InvalidDataException or UnauthorizedAccessException or
+            JsonException or CryptographicException)
+        {
+            // 读取失败时保留原任务文件，避免本次添加的任务覆盖仍可能找回的历史任务。
+            _taskStoreUnreadable = true;
+            SetTaskStorageWarning("无法恢复下载任务。旧记录已保留，本次任务将不会保存到下次启动。");
+        }
+    }
+
+    private void PersistTasks()
+    {
+        if (_taskStoreUnreadable)
+        {
+            return;
+        }
+
+        try
+        {
+            _taskStore.Save(Tasks.Where(task => task.State != DownloadState.Cancelled).Select(task => task.Capture()));
+            SetTaskStorageWarning("");
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or CryptographicException)
+        {
+            SetTaskStorageWarning("无法保存下载任务，请检查应用数据目录的访问权限。");
+        }
+    }
+
+    private void SetTaskStorageWarning(string warning) => SetProperty(ref _taskStorageWarning, warning, nameof(InputMessage));
+
+    private void StartUpdatedQueue()
+    {
+        PersistTasks();
         if (_downloadLoop.IsCompleted)
         {
             _downloadLoop = ProcessQueueAsync();
@@ -424,6 +485,10 @@ internal sealed class MainWindowViewModel : ObservableObject
             {
                 _activeTask = null;
                 _activeCancellation = null;
+                if (!_stopping)
+                {
+                    PersistTasks();
+                }
             }
         }
     }

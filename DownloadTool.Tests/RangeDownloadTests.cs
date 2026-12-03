@@ -178,6 +178,11 @@ internal static class RangeDownloadTests
             "分段进度始终等于总进度，并在合并前报告所有分段达到目标长度");
         Console.WriteLine("PASS 四段实时进度快照与续传展示数据");
 
+        Volatile.Write(ref resume, false);
+        resumedRequests.Clear();
+        await BatchDownloadTests.RunRestartAsync(request, DownloadRequest.Create(address + "/second"), first,
+            () => Volatile.Write(ref resume, true), () => resumedRequests.Sum(range => range.Count));
+
         var changing = DownloadRequest.Create(address + "/changed", "更新.bin");
         await PauseAfterFirstBytesAsync(reopened, changing, folder, Task.CompletedTask, guard.Token);
         string[] savedParts = Directory.GetFiles(folder, ".download-*.part");

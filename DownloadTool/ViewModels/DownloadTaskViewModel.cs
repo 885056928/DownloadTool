@@ -26,6 +26,40 @@ internal sealed class DownloadTaskViewModel : ObservableObject
         Destination = destination;
     }
 
+    public DownloadTaskViewModel(DownloadTaskSnapshot snapshot)
+    {
+        Id = snapshot.Id;
+        Destination = snapshot.Destination;
+        _request = snapshot.Request;
+        _fileName = snapshot.FileName;
+        _category = snapshot.Category;
+        _savedPath = snapshot.SavedPath;
+        if (_savedPath is not null)
+        {
+            _percentage = 100;
+            _progressText = "100%";
+            _downloadMethod = "—";
+            SetState(DownloadState.Completed, File.Exists(_savedPath) ? "已保存" : "暂时找不到已保存的文件");
+            return;
+        }
+
+        if (_request is null)
+        {
+            throw new InvalidDataException("下载任务缺少下载地址。");
+        }
+
+        _canResume = snapshot.CanResume;
+        RestorePartialProgress();
+        if (snapshot.Failure is { } reason)
+        {
+            Fail(reason);
+        }
+        else
+        {
+            Pause();
+        }
+    }
+
     private DownloadRequest? _request;
     private DownloadState _state;
     private string _fileName;
@@ -66,6 +100,9 @@ internal sealed class DownloadTaskViewModel : ObservableObject
 
     #region 方法
 
+    public DownloadTaskSnapshot Capture() => new(Id, _request, Destination, FileName, _category, SavedPath,
+        _canResume, State == DownloadState.Failed ? StatusText : null);
+
     public bool Matches(DownloadRequest request, string folder)
     {
         return _request is not null && _request.Address == request.Address &&
@@ -96,6 +133,11 @@ internal sealed class DownloadTaskViewModel : ObservableObject
             string status = HasParallelSegments && progress.BytesReceived == progress.TotalBytes ? "正在合并" : $"下载中{speed}";
             SetProperty(ref _statusText, status, nameof(StatusText));
         }
+        UpdateProgressText(progress);
+    }
+
+    private void UpdateProgressText(DownloadProgress progress)
+    {
         if (progress.TotalBytes is long total)
         {
             var percent = total == 0 ? 0 : Math.Min(progress.BytesReceived * 100.0 / total, 100);
@@ -106,6 +148,30 @@ internal sealed class DownloadTaskViewModel : ObservableObject
         else
         {
             SetProperty(ref _progressText, $"{FormatBytes(progress.BytesReceived)} 已接收", nameof(ProgressText));
+        }
+    }
+
+    private void RestorePartialProgress()
+    {
+        try
+        {
+            var checkpoint = new DownloadCheckpoint(Request, Folder);
+            if (checkpoint.ReadProgress(FileName, _category) is { } partial)
+            {
+                UpdateDownloadMethod(partial);
+                UpdateProgressText(partial);
+                return;
+            }
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        {
+            // 保存目录可能暂时离线，保留任务，继续时由下载服务报告目录错误。
+            System.Diagnostics.Trace.TraceWarning("无法读取下载断点。");
+        }
+
+        if (_canResume.HasValue)
+        {
+            _canResume = false;
         }
     }
 
@@ -127,7 +193,7 @@ internal sealed class DownloadTaskViewModel : ObservableObject
 
     public void Requeue(DownloadRequest request)
     {
-        // 重新推送相同链接时允许带入新的会话头，敏感信息仅保留在内存中。
+        // 重新推送相同链接时允许带入新的会话头。
         _request = request;
         SetState(DownloadState.Queued, "排队中");
     }
