@@ -12,6 +12,7 @@ internal static class BatchDownloadTests
     {
         await CheckWindowsSettingsControlsAsync();
         await CheckBatchAsync(origin, content);
+        await CheckDeleteTasksAsync(origin, content);
         await CheckAutomaticShutdownAsync(origin);
     });
 
@@ -125,6 +126,59 @@ internal static class BatchDownloadTests
         finally
         {
             window?.Close();
+            await model.StopAsync();
+            Directory.Delete(folder, recursive: true);
+        }
+    }
+
+    private static async Task CheckDeleteTasksAsync(string origin, byte[] content)
+    {
+        string folder = Directory.CreateTempSubdirectory("DownloadTool-delete-tests-").FullName;
+        var settings = new DownloadSettingsStore(Path.Combine(folder, "settings.json"));
+        settings.Save(new DownloadDestination(folder));
+        var store = new DownloadTaskStore(Path.Combine(folder, "tasks.dat"));
+        using var downloader = new HttpDownloadService();
+        var model = new MainWindowViewModel(downloader, settings, store);
+        var window = new MainWindow { DataContext = model };
+        try
+        {
+            await Dispatcher.Yield(DispatcherPriority.Loaded);
+            var grid = (DataGrid)window.FindName("TaskGrid");
+            var delete = (window.FindName("DeleteSelectedTasksButton") as Button)?.Command
+                ?? throw new InvalidOperationException("任务列表应有删除选中任务按钮");
+            Require(grid.SelectionMode == DataGridSelectionMode.Extended && !delete.CanExecute(null),
+                "任务列表应支持多选，且没有选中任务时不能删除");
+
+            model.Enqueue(DownloadRequest.Create(origin + "/manual?delete-record"));
+            var finished = model.Tasks[0];
+            await WaitForTaskAsync(finished, task => task.State == DownloadState.Completed);
+            model.Enqueue(DownloadRequest.Create(origin + "/stream", "停止传输.txt"));
+            var active = model.Tasks[1];
+            model.Enqueue(DownloadRequest.Create(origin + "/blocked"));
+            var queued = model.Tasks[2];
+            model.Enqueue(DownloadRequest.Create(origin + "/manual?keep-record"));
+            var preserved = model.Tasks[3];
+            await WaitForTaskAsync(active, task => task.ProgressText.EndsWith("已接收", StringComparison.Ordinal));
+
+            grid.SelectedItems.Add(finished);
+            grid.SelectedItems.Add(active);
+            grid.SelectedItems.Add(queued);
+            Require(delete.CanExecute(null) && !model.CancelDownloadCommand.CanExecute(null),
+                "多选后应可以删除所选任务，同时禁用单任务取消操作");
+            delete.Execute(null);
+            await WaitForTaskAsync(preserved, task => task.State == DownloadState.Completed);
+            Require(model.Tasks.SequenceEqual([preserved]) && queued.State != DownloadState.Failed,
+                "删除应停止正在传输的所选任务，跳过已删除的排队任务，并继续其余任务");
+            Require(File.ReadAllBytes(finished.SavedPath!).SequenceEqual(content), "删除下载记录应保留保存的文件");
+            await model.StopAsync();
+            var reopened = new MainWindowViewModel(downloader, settings, store);
+            Require(reopened.Tasks.Select(task => task.Id).SequenceEqual([preserved.Id]), "删除后重启应只恢复未删除的任务");
+            await reopened.StopAsync();
+            Console.WriteLine("PASS 多选删除只移除所选任务，保留已保存文件及其余队列，关闭后不恢复已删记录");
+        }
+        finally
+        {
+            window.Close();
             await model.StopAsync();
             Directory.Delete(folder, recursive: true);
         }

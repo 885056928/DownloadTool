@@ -42,6 +42,7 @@ internal sealed class MainWindowViewModel : ObservableObject
         ContinueDownloadCommand = new RelayCommand(ExecuteContinueDownload, CanContinueDownload);
         ContinueAllDownloadsCommand = new RelayCommand(ExecuteContinueAllDownloads, CanContinueAllDownloads);
         CancelDownloadCommand = new RelayCommand(ExecuteCancelDownload, CanCancelDownload);
+        DeleteSelectedTasksCommand = new RelayCommand(ExecuteDeleteSelectedTasks, CanDeleteSelectedTasks);
         CancelShutdownCommand = new RelayCommand(ExecuteCancelShutdown, CanCancelShutdown);
         CopyRpcSecretCommand = new RelayCommand(ExecuteCopyRpcSecret, CanCopyRpcSecret);
         RestoreTasks();
@@ -65,7 +66,9 @@ internal sealed class MainWindowViewModel : ObservableObject
     private string _rpcStatus = "正在启动本机服务";
     private string? _rpcSecret;
     private DownloadTaskViewModel? _selectedTask;
+    private IReadOnlyList<DownloadTaskViewModel> _selectedTasks = [];
     private DownloadTaskViewModel? _activeTask;
+    private DownloadTaskViewModel? _taskPendingDeletion;
     private CancellationTokenSource? _activeCancellation;
     private Task _downloadLoop = Task.CompletedTask;
     private Task? _stopTask;
@@ -148,6 +151,7 @@ internal sealed class MainWindowViewModel : ObservableObject
     public ICommand ContinueDownloadCommand { get; }
     public ICommand ContinueAllDownloadsCommand { get; }
     public ICommand CancelDownloadCommand { get; }
+    public ICommand DeleteSelectedTasksCommand { get; }
     public ICommand CancelShutdownCommand { get; }
     public ICommand CopyRpcSecretCommand { get; }
 
@@ -170,7 +174,7 @@ internal sealed class MainWindowViewModel : ObservableObject
     private string AddTask(DownloadRequest request)
     {
         // 同一目录下的未结束任务共用断点，避免重复添加时多个任务争用同一组分段。
-        if (Tasks.FirstOrDefault(task => task.Matches(request, SaveFolder)) is { } existing)
+        if (Tasks.FirstOrDefault(task => task != _taskPendingDeletion && task.Matches(request, SaveFolder)) is { } existing)
         {
             if (existing.State is DownloadState.Paused or DownloadState.Failed)
             {
@@ -205,6 +209,12 @@ internal sealed class MainWindowViewModel : ObservableObject
     }
 
     public void SetRpcUnavailable(string message) => RpcStatus = message;
+
+    public void UpdateTaskSelection(IReadOnlyList<DownloadTaskViewModel> tasks)
+    {
+        _selectedTasks = tasks;
+        CommandManager.InvalidateRequerySuggested();
+    }
 
     private bool CanAddDownload() => !_stopping && !string.IsNullOrWhiteSpace(Link);
 
@@ -360,11 +370,12 @@ internal sealed class MainWindowViewModel : ObservableObject
         }
     }
 
-    private bool CanPauseDownload() => !_stopping && SelectedTask?.State == DownloadState.Downloading;
+    private bool CanPauseDownload() => !_stopping && _selectedTasks.Count <= 1 &&
+        SelectedTask?.State == DownloadState.Downloading;
 
     private void ExecutePauseDownload()
     {
-        if (SelectedTask is { State: DownloadState.Downloading } task && task == _activeTask)
+        if (CanPauseDownload() && SelectedTask == _activeTask)
         {
             PauseActiveDownload();
         }
@@ -402,7 +413,7 @@ internal sealed class MainWindowViewModel : ObservableObject
         _activeCancellation?.Cancel();
     }
 
-    private bool CanContinueDownload() => !_stopping &&
+    private bool CanContinueDownload() => !_stopping && _selectedTasks.Count <= 1 &&
         SelectedTask?.State is DownloadState.Paused or DownloadState.Failed;
 
     private void ExecuteContinueDownload()
@@ -433,19 +444,24 @@ internal sealed class MainWindowViewModel : ObservableObject
         StartUpdatedQueue();
     }
 
-    private bool CanCancelDownload() => !_stopping &&
+    private bool CanCancelDownload() => !_stopping && _selectedTasks.Count <= 1 &&
         SelectedTask?.State is DownloadState.Queued or DownloadState.Downloading or DownloadState.Paused or DownloadState.Failed;
 
     private void ExecuteCancelDownload()
     {
-        if (SelectedTask is { State: DownloadState.Downloading } task && task == _activeTask)
+        if (SelectedTask is not { } task || !CanCancelDownload())
+        {
+            return;
+        }
+
+        if (task.State == DownloadState.Downloading && task == _activeTask)
         {
             task.RequestCancellation();
             _activeCancellation?.Cancel();
         }
-        else if (SelectedTask is { } selected && CanCancelDownload())
+        else
         {
-            CancelAndDiscard(selected);
+            CancelAndDiscard(task);
             PersistTasks();
             if (_downloadLoop.IsCompleted)
             {
@@ -464,6 +480,44 @@ internal sealed class MainWindowViewModel : ObservableObject
         catch (Exception error) when (error is IOException or UnauthorizedAccessException)
         {
             task.Fail("无法清理断点文件，请检查保存目录权限");
+        }
+    }
+
+    private bool CanDeleteSelectedTasks() => !_stopping && _selectedTasks.Any(CanDeleteTask);
+
+    private bool CanDeleteTask(DownloadTaskViewModel task) => task != _taskPendingDeletion && Tasks.Contains(task);
+
+    private void ExecuteDeleteSelectedTasks()
+    {
+        if (!CanDeleteSelectedTasks())
+        {
+            return;
+        }
+
+        // 先移除其他选中任务，避免当前传输结束时启动本次选中的排队任务。
+        foreach (var task in _selectedTasks.Where(CanDeleteTask).ToArray())
+        {
+            if (task == _activeTask)
+            {
+                _taskPendingDeletion = task;
+                continue;
+            }
+
+            if (task.State is DownloadState.Queued or DownloadState.Paused)
+            {
+                task.Cancel();
+            }
+            Tasks.Remove(task);
+        }
+
+        PersistTasks();
+        if (_taskPendingDeletion is not null)
+        {
+            PauseActiveDownload();
+        }
+        if (_downloadLoop.IsCompleted)
+        {
+            FinishShutdownBatch();
         }
     }
 
@@ -510,7 +564,8 @@ internal sealed class MainWindowViewModel : ObservableObject
 
         try
         {
-            _taskStore.Save(Tasks.Where(task => task.State != DownloadState.Cancelled).Select(task => task.Capture()));
+            _taskStore.Save(Tasks.Where(task => task.State != DownloadState.Cancelled && task != _taskPendingDeletion)
+                .Select(task => task.Capture()));
             SetTaskStorageWarning("");
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or CryptographicException)
@@ -665,6 +720,13 @@ internal sealed class MainWindowViewModel : ObservableObject
             {
                 _activeTask = null;
                 _activeCancellation = null;
+                if (task == _taskPendingDeletion)
+                {
+                    // 等待下载服务释放文件后移除记录，保留它已写入的可用分段。
+                    _taskPendingDeletion = null;
+                    task.Cancel();
+                    Tasks.Remove(task);
+                }
                 if (!_stopping)
                 {
                     PersistTasks();

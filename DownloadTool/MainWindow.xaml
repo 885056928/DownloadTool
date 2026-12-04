@@ -164,7 +164,9 @@
         </Border>
 
         <DockPanel Grid.Row="2" Margin="0,17,0,8">
-            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+            <TextBlock DockPanel.Dock="Left" Text="下载任务" Margin="0,0,12,0"
+                       VerticalAlignment="Center" FontSize="19" FontWeight="SemiBold"/>
+            <WrapPanel HorizontalAlignment="Right">
                 <Label Content="下载线程" Target="{Binding ElementName=ThreadCountPicker}"
                        Padding="0" Margin="0,0,8,0" VerticalAlignment="Center"/>
                 <ComboBox x:Name="ThreadCountPicker" Width="92" Height="35" Margin="0,0,14,0"
@@ -180,8 +182,10 @@
                 <Button x:Name="ContinueAllDownloadsButton" Content="继续全部" Command="{Binding ContinueAllDownloadsCommand}"
                         AutomationProperties.AutomationId="ContinueAllDownloads" Margin="8,0,0,0"/>
                 <Button Content="取消选中任务" Command="{Binding CancelDownloadCommand}" Margin="8,0,0,0"/>
-            </StackPanel>
-            <TextBlock Text="下载任务" VerticalAlignment="Center" FontSize="19" FontWeight="SemiBold"/>
+                <Button x:Name="DeleteSelectedTasksButton" Content="删除选中任务" Command="{Binding DeleteSelectedTasksCommand}"
+                        AutomationProperties.AutomationId="DeleteSelectedTasks" Margin="8,0,0,0"
+                        ToolTip="移除所选任务记录，保留已保存的文件和可用断点"/>
+            </WrapPanel>
         </DockPanel>
 
         <Grid Grid.Row="3">
@@ -189,7 +193,8 @@
                       AutomationProperties.Name="下载任务列表"
                       ItemsSource="{Binding Tasks}" SelectedItem="{Binding SelectedTask}"
                       AutoGenerateColumns="False" IsReadOnly="True" CanUserAddRows="False" CanUserSortColumns="False"
-                      CanUserReorderColumns="False" HeadersVisibility="Column" SelectionMode="Single"
+                      CanUserReorderColumns="False" HeadersVisibility="Column" SelectionMode="Extended"
+                      SelectionChanged="OnTaskSelectionChanged"
                       GridLinesVisibility="Horizontal" HorizontalGridLinesBrush="#E7EDF2"
                       BorderBrush="{StaticResource BorderBrush}" BorderThickness="1"
                       Background="White" RowBackground="White" AlternatingRowBackground="#F7FAFC"
