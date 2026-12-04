@@ -78,6 +78,27 @@ internal sealed record DownloadRequest(
         return Uri.UnescapeDataString(address.Segments.LastOrDefault()?.Trim('/') ?? "");
     }
 
+    public static string DecodeLegacyHeaderFileName(string value)
+    {
+        // 部分服务器把 UTF-8 原始字节写入旧式 filename，误读为 Latin-1 后会出现 C1 控制字符。
+        // 只在有该特征且能严格还原时修复，以保留正常的 Latin-1 文件名。
+        if (!value.Any(character => character is >= '\u0080' and <= '\u009F') ||
+            value.Any(character => character > '\u00FF'))
+        {
+            return value;
+        }
+
+        try
+        {
+            string decoded = StrictUtf8.GetString(Encoding.Latin1.GetBytes(value));
+            return decoded.Any(char.IsControl) ? value : decoded;
+        }
+        catch (DecoderFallbackException)
+        {
+            return value;
+        }
+    }
+
     public static string SafeFileName(string value)
     {
         char[] invalid = Path.GetInvalidFileNameChars();

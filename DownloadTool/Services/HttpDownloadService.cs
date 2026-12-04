@@ -454,7 +454,11 @@ internal sealed class HttpDownloadService : IDisposable
     private static (string Name, DownloadCategory Category) GetFileDetails(DownloadRequest request, HttpResponseMessage response)
     {
         var disposition = response.Content.Headers.ContentDisposition;
-        string? providedName = request.RequestedFileName ?? disposition?.FileNameStar ?? disposition?.FileName?.Trim('"');
+        string? providedName = request.RequestedFileName ?? disposition?.FileNameStar;
+        if (providedName is null && disposition?.FileName is { } legacyName)
+        {
+            providedName = DownloadRequest.DecodeLegacyHeaderFileName(legacyName.Trim('"'));
+        }
         string name = DownloadRequest.SafeFileName(providedName ??
             DownloadRequest.FileNameFromUrl(response.RequestMessage?.RequestUri ?? request.Address));
         return (name, DownloadFileClassifier.FromMetadata(name, response.Content.Headers.ContentType?.MediaType,

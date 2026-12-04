@@ -15,8 +15,23 @@ string folder = Directory.CreateTempSubdirectory("DownloadTool-tests-").FullName
 var builder = WebApplication.CreateSlimBuilder();
 builder.Logging.ClearProviders();
 builder.WebHost.UseUrls("http://127.0.0.1:0");
+builder.WebHost.ConfigureKestrel(options =>
+    options.ResponseHeaderEncodingSelector = name =>
+        name.Equals("Content-Disposition", StringComparison.OrdinalIgnoreCase) ? Encoding.Latin1 : null);
 await using var origin = builder.Build();
 origin.MapGet("/manual", () => Results.File(content, fileDownloadName: "手动下载.txt"));
+origin.MapGet("/legacy-filename/{kind}", async (HttpContext context, string kind) =>
+{
+    // 模拟百度网盘旧式 filename 参数直接发送 UTF-8 字节，也覆盖正常 Latin-1 和标准扩展参数。
+    string legacyName = Encoding.Latin1.GetString(Encoding.UTF8.GetBytes("漂流，奇幻之旅.mp4"));
+    context.Response.Headers.ContentDisposition = kind switch
+    {
+        "latin1" => "attachment; filename=\"café.txt\"",
+        "extended" => $"attachment; filename=\"{legacyName}\"; filename*=UTF-8''%E6%A0%87%E5%87%86.mp4",
+        _ => $"attachment; filename=\"{legacyName}\""
+    };
+    await context.Response.Body.WriteAsync(content, context.RequestAborted);
+});
 origin.MapGet("/quark", (HttpRequest request) =>
     request.Headers.Cookie == "session=local-test" &&
     request.Headers.UserAgent == "FerryLink-test" &&
@@ -63,6 +78,21 @@ try
     string duplicate = await downloader.DownloadAsync(manual, folder, new ProgressRecorder(_ => { }), default);
     Require(file != duplicate && File.ReadAllBytes(file).SequenceEqual(content), "同名任务不会覆盖已有文件");
     Console.WriteLine("PASS 手动下载、文件名、进度和同名保护");
+
+    foreach (var (kind, expectedName) in new[]
+    {
+        ("utf8", "漂流，奇幻之旅.mp4"),
+        ("latin1", "café.txt"),
+        ("extended", "标准.mp4")
+    })
+    {
+        var request = DownloadRequest.Create(baseUrl + "/legacy-filename/" + kind);
+        string saved = await downloader.DownloadAsync(request, folder, new ProgressRecorder(_ => { }), default);
+        Require(Path.GetFileName(saved) == expectedName && File.ReadAllBytes(saved).SequenceEqual(content),
+            $"响应文件名和内容应完整保留（{kind}）");
+        File.Delete(saved);
+    }
+    Console.WriteLine("PASS 修复旧式中文文件名，保留标准及 Latin-1 文件名");
 
     using var version = await CallAsync(new
     {
