@@ -189,9 +189,55 @@
         </DockPanel>
 
         <Grid Grid.Row="3">
-            <DataGrid x:Name="TaskGrid" AutomationProperties.AutomationId="DownloadTasks"
-                      AutomationProperties.Name="下载任务列表"
-                      ItemsSource="{Binding Tasks}" SelectedItem="{Binding SelectedTask}"
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="*"/>
+            </Grid.RowDefinitions>
+            <TabControl x:Name="TaskLists" SelectedIndex="{Binding SelectedTaskListIndex, Mode=TwoWay}"
+                        AutomationProperties.Name="下载任务状态">
+                <TabControl.Template>
+                    <ControlTemplate TargetType="TabControl">
+                        <TabPanel IsItemsHost="True" KeyboardNavigation.TabNavigation="Once"/>
+                    </ControlTemplate>
+                </TabControl.Template>
+                <TabControl.ItemContainerStyle>
+                    <Style TargetType="TabItem">
+                        <Setter Property="Foreground" Value="{StaticResource MutedText}"/>
+                        <Setter Property="Padding" Value="14,6"/>
+                        <Setter Property="Template">
+                            <Setter.Value>
+                                <ControlTemplate TargetType="TabItem">
+                                    <Border x:Name="TabBorder" Padding="{TemplateBinding Padding}"
+                                            BorderBrush="Transparent" BorderThickness="1,1,1,0"
+                                            CornerRadius="5,5,0,0" Background="Transparent">
+                                        <ContentPresenter ContentSource="Header" RecognizesAccessKey="True"/>
+                                    </Border>
+                                    <ControlTemplate.Triggers>
+                                        <Trigger Property="IsMouseOver" Value="True">
+                                            <Setter TargetName="TabBorder" Property="Background" Value="#EAF0F4"/>
+                                        </Trigger>
+                                        <Trigger Property="IsSelected" Value="True">
+                                            <Setter TargetName="TabBorder" Property="Background" Value="White"/>
+                                            <Setter TargetName="TabBorder" Property="BorderBrush" Value="{StaticResource BorderBrush}"/>
+                                            <Setter Property="Foreground" Value="{StaticResource Accent}"/>
+                                            <Setter Property="FontWeight" Value="SemiBold"/>
+                                        </Trigger>
+                                        <Trigger Property="IsKeyboardFocused" Value="True">
+                                            <Setter TargetName="TabBorder" Property="BorderBrush" Value="{StaticResource Accent}"/>
+                                        </Trigger>
+                                    </ControlTemplate.Triggers>
+                                </ControlTemplate>
+                            </Setter.Value>
+                        </Setter>
+                    </Style>
+                </TabControl.ItemContainerStyle>
+                <TabItem Header="下载中" AutomationProperties.AutomationId="InProgressTasks"/>
+                <TabItem x:Name="CompletedTaskTab" Header="下载完成" AutomationProperties.AutomationId="CompletedTasks"/>
+            </TabControl>
+            <DataGrid x:Name="TaskGrid" Grid.Row="1" AutomationProperties.AutomationId="DownloadTasks"
+                      AutomationProperties.Name="{Binding SelectedItem.Header, ElementName=TaskLists, StringFormat={}{0}任务列表}"
+                      ItemsSource="{Binding VisibleTasks}" SelectedItem="{Binding SelectedTask}"
+                      IsSynchronizedWithCurrentItem="False"
                       AutoGenerateColumns="False" IsReadOnly="True" CanUserAddRows="False" CanUserSortColumns="False"
                       CanUserReorderColumns="False" HeadersVisibility="Column" SelectionMode="Extended"
                       SelectionChanged="OnTaskSelectionChanged"
@@ -303,12 +349,16 @@
                     </DataGridTemplateColumn>
                 </DataGrid.Columns>
             </DataGrid>
-            <TextBlock Text="暂无下载任务" HorizontalAlignment="Center" VerticalAlignment="Center"
+            <TextBlock Grid.Row="1" HorizontalAlignment="Center" VerticalAlignment="Center"
                        Foreground="{StaticResource MutedText}" Margin="0,37,0,0" IsHitTestVisible="False">
                 <TextBlock.Style>
                     <Style TargetType="TextBlock">
+                        <Setter Property="Text" Value="暂无下载任务"/>
                         <Setter Property="Visibility" Value="Collapsed"/>
                         <Style.Triggers>
+                            <DataTrigger Binding="{Binding IsSelected, ElementName=CompletedTaskTab}" Value="True">
+                                <Setter Property="Text" Value="暂无已完成的下载"/>
+                            </DataTrigger>
                             <DataTrigger Binding="{Binding HasItems, ElementName=TaskGrid}" Value="False">
                                 <Setter Property="Visibility" Value="Visible"/>
                             </DataTrigger>

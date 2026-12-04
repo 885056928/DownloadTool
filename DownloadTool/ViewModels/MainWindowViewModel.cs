@@ -9,6 +9,7 @@ using System.Security;
 using System.Security.Cryptography;
 using System.Text.Json;
 using System.Windows;
+using System.Windows.Data;
 using System.Windows.Input;
 using DownloadTool.Services;
 
@@ -45,6 +46,8 @@ internal sealed class MainWindowViewModel : ObservableObject
         DeleteSelectedTasksCommand = new RelayCommand(ExecuteDeleteSelectedTasks, CanDeleteSelectedTasks);
         CancelShutdownCommand = new RelayCommand(ExecuteCancelShutdown, CanCancelShutdown);
         CopyRpcSecretCommand = new RelayCommand(ExecuteCopyRpcSecret, CanCopyRpcSecret);
+        _inProgressTasks = CreateTaskView(showCompleted: false);
+        _completedTasks = CreateTaskView(showCompleted: true);
         RestoreTasks();
     }
 
@@ -65,6 +68,9 @@ internal sealed class MainWindowViewModel : ObservableObject
     private DownloadDestination _destination;
     private string _rpcStatus = "正在启动本机服务";
     private string? _rpcSecret;
+    private readonly ListCollectionView _inProgressTasks;
+    private readonly ListCollectionView _completedTasks;
+    private int _selectedTaskListIndex;
     private DownloadTaskViewModel? _selectedTask;
     private IReadOnlyList<DownloadTaskViewModel> _selectedTasks = [];
     private DownloadTaskViewModel? _activeTask;
@@ -77,6 +83,23 @@ internal sealed class MainWindowViewModel : ObservableObject
     #region 属性
 
     public ObservableCollection<DownloadTaskViewModel> Tasks { get; } = new();
+
+    public ICollectionView VisibleTasks => SelectedTaskListIndex == 1 ? _completedTasks : _inProgressTasks;
+
+    public int SelectedTaskListIndex
+    {
+        get => _selectedTaskListIndex;
+        set
+        {
+            if (SetProperty(ref _selectedTaskListIndex, value))
+            {
+                // 切换列表后清除上一页的选中项，避免命令作用到当前不可见的任务。
+                SelectedTask = null;
+                UpdateTaskSelection([]);
+                NotifyPropertyChanged(nameof(VisibleTasks));
+            }
+        }
+    }
 
     public IReadOnlyList<DownloadThreadOption> ThreadOptions { get; } = DownloadDestination.SupportedThreadCounts
         .Select(count => new DownloadThreadOption(count))
@@ -534,6 +557,18 @@ internal sealed class MainWindowViewModel : ObservableObject
         {
             RpcStatus = "剪贴板被占用，请重试";
         }
+    }
+
+    private ListCollectionView CreateTaskView(bool showCompleted)
+    {
+        // 两个列表共用一条任务队列，任务保存成功时由视图自动移到完成列表。
+        var view = new ListCollectionView(Tasks)
+        {
+            Filter = item => (((DownloadTaskViewModel)item).State == DownloadState.Completed) == showCompleted
+        };
+        view.LiveFilteringProperties.Add(nameof(DownloadTaskViewModel.State));
+        view.IsLiveFiltering = true;
+        return view;
     }
 
     private void RestoreTasks()

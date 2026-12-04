@@ -106,6 +106,10 @@ internal static class BatchDownloadTests
             Require(model.Tasks[0].State == DownloadState.Failed && model.Tasks.Skip(1).All(task =>
                 task.State == DownloadState.Completed && File.ReadAllBytes(task.SavedPath!).SequenceEqual(content)),
                 "某个任务失败后，后续任务仍应自动下载并完整落盘");
+            await Dispatcher.Yield(DispatcherPriority.Loaded);
+            var taskGrid = (DataGrid)window.FindName("TaskGrid");
+            Require(taskGrid.Items.Cast<DownloadTaskViewModel>().SequenceEqual([model.Tasks[0]]),
+                "失败任务应留在下载中，成功任务应自动移出");
             model.AddDownloadCommand.Execute(null);
             Require(model.Tasks.Count == 3 && model.Link == invalidLinks, "只提交无效链接时不应新增任务");
             Console.WriteLine("PASS 普通链接和迅雷链接混合批量下载、顺序、去重、无效链接提示和失败后继续");
@@ -160,7 +164,24 @@ internal static class BatchDownloadTests
             var preserved = model.Tasks[3];
             await WaitForTaskAsync(active, task => task.ProgressText.EndsWith("已接收", StringComparison.Ordinal));
 
+            await Dispatcher.Yield(DispatcherPriority.Loaded);
+            var lists = window.FindName("TaskLists") as TabControl
+                ?? throw new InvalidOperationException("下载任务应按两个选项卡分开显示");
+            Require(lists.SelectedIndex == 0 && grid.Items.Cast<DownloadTaskViewModel>().SequenceEqual([active, queued, preserved]),
+                "默认下载中列表应按原顺序显示下载中和排队任务");
+            grid.SelectedItems.Add(queued);
+            lists.SelectedIndex = 1;
+            await Dispatcher.Yield(DispatcherPriority.Loaded);
+            Require(grid.Items.Cast<DownloadTaskViewModel>().SequenceEqual([finished]) && !delete.CanExecute(null),
+                "切换到下载完成后只显示已保存的任务并清除原选择");
             grid.SelectedItems.Add(finished);
+            Require(delete.CanExecute(null) && !model.CancelDownloadCommand.CanExecute(null),
+                "已完成记录可以删除，不能取消下载");
+            delete.Execute(null);
+            Require(grid.Items.IsEmpty && model.Tasks.Contains(queued), "删除已完成记录时不应影响原队列");
+
+            lists.SelectedIndex = 0;
+            await Dispatcher.Yield(DispatcherPriority.Loaded);
             grid.SelectedItems.Add(active);
             grid.SelectedItems.Add(queued);
             Require(delete.CanExecute(null) && !model.CancelDownloadCommand.CanExecute(null),
@@ -169,12 +190,25 @@ internal static class BatchDownloadTests
             await WaitForTaskAsync(preserved, task => task.State == DownloadState.Completed);
             Require(model.Tasks.SequenceEqual([preserved]) && queued.State != DownloadState.Failed,
                 "删除应停止正在传输的所选任务，跳过已删除的排队任务，并继续其余任务");
+            await Dispatcher.Yield(DispatcherPriority.Loaded);
+            Require(grid.Items.IsEmpty, "任务完成后应移出当前列表");
+            lists.SelectedIndex = 1;
+            await Dispatcher.Yield(DispatcherPriority.Loaded);
+            Require(grid.Items.Cast<DownloadTaskViewModel>().SequenceEqual([preserved]), "任务完成后应进入下载完成列表");
             Require(File.ReadAllBytes(finished.SavedPath!).SequenceEqual(content), "删除下载记录应保留保存的文件");
             await model.StopAsync();
             var reopened = new MainWindowViewModel(downloader, settings, store);
             Require(reopened.Tasks.Select(task => task.Id).SequenceEqual([preserved.Id]), "删除后重启应只恢复未删除的任务");
+            lists.SelectedIndex = 0;
+            window.DataContext = reopened;
+            await Dispatcher.Yield(DispatcherPriority.Loaded);
+            Require(grid.Items.IsEmpty, "重启后已完成记录不应出现在默认列表内");
+            lists.SelectedIndex = 1;
+            await Dispatcher.Yield(DispatcherPriority.Loaded);
+            Require(grid.Items.Cast<DownloadTaskViewModel>().Select(task => task.Id).SequenceEqual([preserved.Id]),
+                "重启后已完成记录应恢复到下载完成列表");
             await reopened.StopAsync();
-            Console.WriteLine("PASS 多选删除只移除所选任务，保留已保存文件及其余队列，关闭后不恢复已删记录");
+            Console.WriteLine("PASS 下载列表切换、成功后移动、重启后的历史记录和各列表多选删除");
         }
         finally
         {
