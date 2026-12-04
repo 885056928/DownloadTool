@@ -28,6 +28,8 @@ internal static class RangeDownloadTests
         bool temporarilyReject = false;
         bool fallbackReported = false;
         bool fallbackReportedBeforeRequest = false;
+        int cdnDisconnects = 0;
+        var cdnOffsets = new ConcurrentQueue<long>();
 
         var builder = WebApplication.CreateSlimBuilder();
         builder.Logging.ClearProviders();
@@ -119,6 +121,33 @@ internal static class RangeDownloadTests
             request.Headers.Range.ToString().StartsWith("bytes=0-", StringComparison.Ordinal) ? "/first" : "/second"));
         server.MapGet("/first", (HttpContext context) => ServeAsync(context, first, firstVersion, hold: false, onRange: null));
         server.MapGet("/second", (HttpContext context) => ServeAsync(context, second, firstVersion, hold: false, onRange: null));
+        server.MapGet("/cdn-router", (HttpRequest request) =>
+        {
+            // 用不同主机名模拟网盘在探测和各段请求之间重新选择 CDN 节点。
+            string name = request.Headers.Range == "bytes=0-0" ? "cdn-probed" : "second";
+            return Results.Redirect($"http://localhost:{request.Host.Port}/{name}");
+        });
+        server.MapGet("/cdn-probed", async (HttpContext context) =>
+        {
+            if (context.Request.Headers.ContainsKey("Cookie") || context.Request.Headers.ContainsKey("Authorization") ||
+                context.Request.Headers.UserAgent != "FerryLink-range-test")
+            {
+                context.Response.StatusCode = 400;
+                return;
+            }
+            var range = RangeHeaderValue.Parse(context.Request.Headers.Range.ToString()).Ranges.Single();
+            if (range.From == 0 && range.To > 0 && Interlocked.Increment(ref cdnDisconnects) == 1)
+            {
+                context.Response.StatusCode = 206;
+                context.Response.Headers.ETag = firstVersion;
+                context.Response.Headers.ContentRange = $"bytes 0-{range.To}/{first.Length}";
+                context.Response.ContentLength = range.To + 1;
+                await context.Response.Body.WriteAsync(first.AsMemory(0, 65536), context.RequestAborted);
+                await context.Response.Body.FlushAsync(context.RequestAborted);
+                return;
+            }
+            await ServeAsync(context, first, firstVersion, hold: false, (start, _) => cdnOffsets.Enqueue(start));
+        });
         server.MapGet("/threads/{count:int}", async (HttpContext context, int count) =>
         {
             if (context.Request.Headers.Range.ToString() is { Length: > 0 } header && header != "bytes=0-0")
@@ -236,6 +265,13 @@ internal static class RangeDownloadTests
         Require(File.ReadAllBytes(redirectedFile).SequenceEqual(second),
             "不同重定向资源即使 ETag 相同也不能混合拼接");
         Console.WriteLine("PASS 分段重定向目标变化时回退");
+
+        var cdnRequest = DownloadRequest.Create(address + "/cdn-router", "固定-CDN.bin", headers);
+        var cdnProgress = new List<DownloadProgress>();
+        string cdnFile = await reopened.DownloadAsync(cdnRequest, folder, new ProgressRecorder(cdnProgress.Add), guard.Token);
+        Require(File.ReadAllBytes(cdnFile).SequenceEqual(first) && cdnProgress[^1].SegmentCount == 4 && cdnOffsets.Contains(65536),
+            "各段应从同一个经过探测的 CDN 下载，中断后从已写入偏移继续，且不传站点凭据");
+        Console.WriteLine("PASS 使用同一跨站 CDN，分段提前断开后重新请求缺失字节且不转发来源站 Cookie");
 
         foreach (int count in new[] { 1, 4, 8, 16 })
         {

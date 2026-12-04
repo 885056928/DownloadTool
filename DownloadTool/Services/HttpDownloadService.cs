@@ -18,6 +18,7 @@ internal sealed class HttpDownloadService : IDisposable
     }
 
     private const long ParallelThreshold = 8L * 1024 * 1024;
+    private const int SegmentRetries = 3;
     private readonly TimeSpan _readIdleTimeout;
     private readonly HttpClient _client = CreateClient(
         DecompressionMethods.GZip | DecompressionMethods.Deflate | DecompressionMethods.Brotli);
@@ -165,6 +166,13 @@ internal sealed class HttpDownloadService : IDisposable
         long length, Uri resource, RangeConditionHeaderValue validator, DownloadCheckpoint checkpoint,
         IProgress<DownloadProgress> progress, CancellationToken cancellationToken)
     {
+        // 网盘入口可能为每次请求分配不同的 CDN。跨站分段直接使用本次探测确认的地址，只保留客户端标识。
+        var rangeRequest = SameOrigin(request.Address, resource) ? request : request with
+        {
+            Address = resource,
+            Headers = request.Headers.Where(header => header.Key.Equals("User-Agent", StringComparison.OrdinalIgnoreCase))
+                .ToDictionary(header => header.Key, header => header.Value)
+        };
         int count = length >= ParallelThreshold ? DownloadDestination.NormalizeThreadCount(destination.ThreadCount) : 1;
         var segments = checkpoint.Prepare(length, resource, validator.ToString(), count);
         var savedSegments = segments.Select(segment => new DownloadSegmentProgress(segment.Written, segment.Length)).ToArray();
@@ -223,37 +231,28 @@ internal sealed class HttpDownloadService : IDisposable
 
         async Task DownloadSegmentAsync(DownloadSegment segment, int index)
         {
-            long written = segment.Written;
-            if (written == segment.Length)
-            {
-                return;
-            }
-
             try
             {
-                long remaining = segment.Length - written;
-                long from = segment.Start + written;
-                long to = segment.Start + segment.Length - 1;
-                using var response = await SendAsync(_rangeClient, request, workers.Token,
-                    new RangeHeaderValue(from, to), validator).ConfigureAwait(false);
-                if (response.StatusCode == HttpStatusCode.RequestedRangeNotSatisfiable)
+                for (int attempt = 0; ; attempt++)
                 {
-                    throw new RangeRejectedException();
-                }
-                response.EnsureSuccessStatusCode();
-                if (response.RequestMessage?.RequestUri != resource ||
-                    !IsRange(response, from, to, length) || !MatchesValidator(response, validator) ||
-                    (response.Content.Headers.ContentLength is long actual && actual != remaining))
-                {
-                    throw new RangeRejectedException();
-                }
+                    long written = segment.Written;
+                    if (written == segment.Length)
+                    {
+                        return;
+                    }
 
-                await using var target = OpenTarget(segment.Path, FileMode.Append);
-                if (target.Length != written)
-                {
-                    throw new IOException("分段文件在下载过程中发生变化。");
+                    try
+                    {
+                        await DownloadSegmentAttemptAsync(segment, index, written).ConfigureAwait(false);
+                        return;
+                    }
+                    catch (HttpIOException error) when (error.HttpRequestError == HttpRequestError.ResponseEnded &&
+                        attempt < SegmentRetries && !workers.IsCancellationRequested)
+                    {
+                        // 写入流已释放，下次从实际文件长度继续，既保留已收数据也不重复计入进度。
+                        continue;
+                    }
                 }
-                await CopyContentAsync(response, target, remaining, meter, workers.Token, index).ConfigureAwait(false);
             }
             catch
             {
@@ -261,6 +260,33 @@ internal sealed class HttpDownloadService : IDisposable
                 await workers.CancelAsync().ConfigureAwait(false);
                 throw;
             }
+        }
+
+        async Task DownloadSegmentAttemptAsync(DownloadSegment segment, int index, long written)
+        {
+            long remaining = segment.Length - written;
+            long from = segment.Start + written;
+            long to = segment.Start + segment.Length - 1;
+            using var response = await SendAsync(_rangeClient, rangeRequest, workers.Token,
+                new RangeHeaderValue(from, to), validator).ConfigureAwait(false);
+            if (response.StatusCode == HttpStatusCode.RequestedRangeNotSatisfiable)
+            {
+                throw new RangeRejectedException();
+            }
+            response.EnsureSuccessStatusCode();
+            if (response.RequestMessage?.RequestUri != resource ||
+                !IsRange(response, from, to, length) || !MatchesValidator(response, validator) ||
+                (response.Content.Headers.ContentLength is long actual && actual != remaining))
+            {
+                throw new RangeRejectedException();
+            }
+
+            await using var target = OpenTarget(segment.Path, FileMode.Append);
+            if (target.Length != written)
+            {
+                throw new IOException("分段文件在下载过程中发生变化。");
+            }
+            await CopyContentAsync(response, target, remaining, meter, workers.Token, index).ConfigureAwait(false);
         }
     }
 
@@ -359,13 +385,16 @@ internal sealed class HttpDownloadService : IDisposable
                 }
 
                 // 跨站跳转时保留客户端标识，避免把原网站的 Cookie 等请求头转发给新地址。
-                sendSiteHeaders &= address.Scheme == next.Scheme && address.Host == next.Host && address.Port == next.Port;
+                sendSiteHeaders &= SameOrigin(address, next);
                 address = next;
             }
         }
 
         throw new HttpRequestException("下载链接重定向次数过多。");
     }
+
+    private static bool SameOrigin(Uri first, Uri second) =>
+        first.Scheme == second.Scheme && first.Host == second.Host && first.Port == second.Port;
 
     private static bool IsRange(HttpResponseMessage response, long start, long end, long total)
     {
