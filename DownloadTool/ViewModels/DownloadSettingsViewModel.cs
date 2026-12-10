@@ -17,6 +17,7 @@ internal sealed class DownloadSettingsViewModel : ObservableObject
         _close = close;
         RootFolder = current.RootFolder;
         _startWithWindows = startWithWindows;
+        _silentStartup = current.SilentStartup;
         _shutdownAfterDownloads = current.ShutdownAfterDownloads;
         _separateCategories = current.SeparateCategories;
         Categories = Enum.GetValues<DownloadCategory>()
@@ -30,6 +31,7 @@ internal sealed class DownloadSettingsViewModel : ObservableObject
     private readonly Action _close;
     private bool _separateCategories;
     private bool _startWithWindows;
+    private bool _silentStartup;
     private bool _shutdownAfterDownloads;
     private string _errorMessage = "";
 
@@ -43,6 +45,12 @@ internal sealed class DownloadSettingsViewModel : ObservableObject
     {
         get => _startWithWindows;
         set => SetProperty(ref _startWithWindows, value);
+    }
+
+    public bool SilentStartup
+    {
+        get => _silentStartup;
+        set => SetProperty(ref _silentStartup, value);
     }
 
     public bool ShutdownAfterDownloads
@@ -77,6 +85,7 @@ internal sealed class DownloadSettingsViewModel : ObservableObject
             {
                 SeparateCategories = SeparateCategories,
                 CategoryFolders = folders,
+                SilentStartup = SilentStartup,
                 ShutdownAfterDownloads = ShutdownAfterDownloads
             }, StartWithWindows);
         }

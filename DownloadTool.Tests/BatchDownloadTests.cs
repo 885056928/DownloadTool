@@ -220,31 +220,54 @@ internal static class BatchDownloadTests
 
     private static async Task CheckWindowsSettingsControlsAsync()
     {
-        var destination = new DownloadDestination(DownloadDestination.DefaultRoot);
+        string folder = Directory.CreateTempSubdirectory("DownloadTool-startup-tests-").FullName;
+        string settingsPath = Path.Combine(folder, "settings.json");
+        // 模拟旧版设置文件，验证缺少静默启动字段时仍按原方式启动。
+        File.WriteAllText(settingsPath, """{"RootFolder":"C:\\Downloads"}""");
+        var store = new DownloadSettingsStore(settingsPath);
+        var destination = store.Load();
         var window = new DownloadSettingsWindow(destination, false, (_, _) => { });
         try
         {
             var startup = window.FindName("StartWithWindowsOption") as CheckBox;
             var shutdown = window.FindName("ShutdownAfterDownloadsOption") as CheckBox;
-            Require(startup?.IsChecked == false && shutdown?.IsChecked == false, "两个开关应默认关闭");
+            var silent = window.FindName("SilentStartupOption") as CheckBox;
+            Require(startup?.IsChecked == false && shutdown?.IsChecked == false && silent?.IsChecked == false,
+                "开机自启动、自动关机和静默启动应默认关闭");
             bool savedStartup = false;
-            bool savedShutdown = false;
             var settings = new DownloadSettingsViewModel(destination, false, (value, start) =>
             {
                 savedStartup = start;
-                savedShutdown = value.ShutdownAfterDownloads;
+                store.Save(value);
             }, () => { });
             window.DataContext = settings;
             await Dispatcher.Yield(DispatcherPriority.Loaded);
+            silent!.SetCurrentValue(CheckBox.IsCheckedProperty, true);
+            await Dispatcher.Yield(DispatcherPriority.Loaded);
+            settings.SaveCommand.Execute(null);
+
+            var reopened = new DownloadSettingsViewModel(store.Load(), savedStartup, (value, _) => store.Save(value), () => { });
+            window.DataContext = reopened;
+            await Dispatcher.Yield(DispatcherPriority.Loaded);
+            Require(silent.IsChecked == true && !reopened.StartWithWindows && !reopened.ShutdownAfterDownloads,
+                "静默启动应能独立开启并在重新打开设置时恢复");
+
+            silent.SetCurrentValue(CheckBox.IsCheckedProperty, false);
             startup!.SetCurrentValue(CheckBox.IsCheckedProperty, true);
             shutdown!.SetCurrentValue(CheckBox.IsCheckedProperty, true);
             await Dispatcher.Yield(DispatcherPriority.Loaded);
-            settings.SaveCommand.Execute(null);
-            Require(savedStartup && savedShutdown, "保存应提交两个开关的选择");
+            reopened.SaveCommand.Execute(null);
+            window.DataContext = new DownloadSettingsViewModel(store.Load(), true, (_, _) => { }, () => { });
+            await Dispatcher.Yield(DispatcherPriority.Loaded);
+            Require(silent.IsChecked == false && startup.IsChecked == true && shutdown.IsChecked == true,
+                "关闭静默启动后应保留其余启动和关机选择");
+            Console.WriteLine("PASS 静默启动默认关闭、独立保存和重新加载");
         }
         finally
         {
             window.Close();
+            File.Delete(settingsPath);
+            Directory.Delete(folder);
         }
     }
 

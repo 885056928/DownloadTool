@@ -12,6 +12,8 @@ internal sealed record DownloadDestination(
 {
     public const int DefaultThreadCount = 4;
 
+    public bool SilentStartup { get; init; }
+
     public static IReadOnlyList<int> SupportedThreadCounts { get; } = [1, 4, 8, 16];
 
     public static string DefaultRoot { get; } =

@@ -133,6 +133,8 @@ internal sealed class MainWindowViewModel : ObservableObject
 
     public string SaveFolder => _destination.RootFolder;
 
+    public bool SilentStartup => _destination.SilentStartup;
+
     public string ShutdownNotice
     {
         get => _shutdownNotice;
@@ -340,7 +342,7 @@ internal sealed class MainWindowViewModel : ObservableObject
         }
         catch (Exception error) when (changed && error is IOException or UnauthorizedAccessException)
         {
-            // 两项设置一起保存，写入本地设置失败时恢复原来的自启动项。
+            // 本地设置写入失败时恢复原来的自启动项，避免只保存了注册表里的修改。
             WindowsDownloadActions.WriteStartupCommand(previous);
             throw;
         }

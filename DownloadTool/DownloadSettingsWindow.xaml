@@ -15,6 +15,9 @@
         <CheckBox x:Name="StartWithWindowsOption" Content="开机自启动" IsChecked="{Binding StartWithWindows}"
                   AutomationProperties.AutomationId="StartWithWindows" Margin="0,0,0,8"
                   ToolTip="当前 Windows 用户登录后启动下载工具。"/>
+        <CheckBox x:Name="SilentStartupOption" Content="静默启动" IsChecked="{Binding SilentStartup}"
+                  AutomationProperties.AutomationId="SilentStartup" Margin="0,0,0,8"
+                  ToolTip="下次启动时只显示系统托盘图标。点击图标打开主窗口。"/>
         <CheckBox x:Name="ShutdownAfterDownloadsOption" Content="下载完成后自动关机" IsChecked="{Binding ShutdownAfterDownloads}"
                   AutomationProperties.AutomationId="ShutdownAfterDownloads" Margin="0,0,0,4"/>
         <TextBlock Foreground="#4B6273" TextWrapping="Wrap" Margin="0,0,0,12"

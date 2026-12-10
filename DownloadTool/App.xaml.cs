@@ -12,12 +12,21 @@ namespace DownloadTool;
 
 public partial class App : Application
 {
-    private static readonly string AppDataFolder =
-        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "DownloadTool");
+    public App() : this(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "DownloadTool"))
+    {
+    }
+
+    internal App(string appDataFolder)
+    {
+        _appDataFolder = appDataFolder;
+    }
+
+    private readonly string _appDataFolder;
 
     private readonly HttpDownloadService _downloader = new();
     private MainWindowViewModel? _viewModel;
     private AriaRpcServer? _rpcServer;
+    private StartupTrayIcon? _trayIcon;
     private Mutex? _instanceMutex;
     private bool _ownsInstance;
     private Task _rpcStart = Task.CompletedTask;
@@ -41,24 +50,83 @@ public partial class App : Application
         }
         if (!_ownsInstance)
         {
-            MessageBox.Show("下载工具已经运行，请切换到已打开的窗口。", "下载工具");
+            MessageBox.Show("下载工具已经运行，可从任务栏或系统托盘打开。", "下载工具");
             Shutdown();
             return;
         }
 
-        var settings = new DownloadSettingsStore(Path.Combine(AppDataFolder, "download-settings.json"));
-        var tasks = new DownloadTaskStore(Path.Combine(AppDataFolder, "download-tasks.dat"));
+        var settings = new DownloadSettingsStore(Path.Combine(_appDataFolder, "download-settings.json"));
+        var tasks = new DownloadTaskStore(Path.Combine(_appDataFolder, "download-tasks.dat"));
         var model = new MainWindowViewModel(_downloader, settings, tasks);
         _viewModel = model;
         var window = new MainWindow { DataContext = model };
         MainWindow = window;
         window.Closing += OnMainWindowClosing;
-        window.Show();
+        if (model.SilentStartup)
+        {
+            _trayIcon = CreateStartupTrayIcon(window);
+        }
+
+        if (_trayIcon is null)
+        {
+            window.Show();
+        }
+        else
+        {
+            model.PropertyChanged += OnShutdownStatusChanged;
+        }
+
         _rpcStart = StartRpcAsync(model);
+    }
+
+    private StartupTrayIcon? CreateStartupTrayIcon(Window window)
+    {
+        try
+        {
+            using Stream resource = GetResourceStream(new Uri("/DownloadTool;component/Assets/DownloadTool.ico", UriKind.Relative)).Stream;
+            return new StartupTrayIcon(resource, ShowMainWindow, window.Close);
+        }
+        catch (Exception error) when (error is IOException or ArgumentException or Win32Exception)
+        {
+            // 托盘无法创建时直接显示主窗口，避免程序在后台没有可用入口。
+            System.Diagnostics.Trace.TraceWarning("无法创建静默启动托盘图标。");
+            return null;
+        }
+    }
+
+    private void ShowMainWindow()
+    {
+        if (_closing)
+        {
+            return;
+        }
+
+        MainWindow.Show();
+        if (MainWindow.WindowState == WindowState.Minimized)
+        {
+            MainWindow.WindowState = WindowState.Normal;
+        }
+        MainWindow.Activate();
+    }
+
+    private void OnShutdownStatusChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        // 静默启动后也要让用户看到关机倒计时并能取消。
+        if (e.PropertyName == nameof(MainWindowViewModel.IsShutdownPending) &&
+            _viewModel?.IsShutdownPending == true && !MainWindow.IsVisible)
+        {
+            ShowMainWindow();
+        }
     }
 
     protected override void OnExit(ExitEventArgs e)
     {
+        if (_trayIcon is not null)
+        {
+            _viewModel!.PropertyChanged -= OnShutdownStatusChanged;
+            _trayIcon.Dispose();
+        }
+
         if (_ownsInstance)
         {
             _instanceMutex!.ReleaseMutex();
@@ -96,10 +164,10 @@ public partial class App : Application
         }
     }
 
-    private static string ReadOrCreateRpcSecret()
+    private string ReadOrCreateRpcSecret()
     {
-        Directory.CreateDirectory(AppDataFolder);
-        string path = Path.Combine(AppDataFolder, "rpc-secret.txt");
+        Directory.CreateDirectory(_appDataFolder);
+        string path = Path.Combine(_appDataFolder, "rpc-secret.txt");
         if (File.Exists(path))
         {
             string secret = File.ReadAllText(path).Trim();
