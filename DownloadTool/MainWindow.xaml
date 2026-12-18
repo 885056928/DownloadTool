@@ -1,157 +1,272 @@
 <Window x:Class="DownloadTool.MainWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="下载工具" Icon="Assets/DownloadTool.ico"
-        Width="960" Height="650" MinWidth="730" MinHeight="500"
-        WindowStartupLocation="CenterScreen" Background="#F1F5F8" Foreground="#172B3A"
-        FontFamily="Segoe UI, Microsoft YaHei UI" FontSize="14"
-        UseLayoutRounding="True">
+        Title="下载工具" Icon="Assets/DownloadTool.ico" Width="1040" Height="704" MinWidth="730" MinHeight="500"
+        WindowStartupLocation="CenterScreen" Background="#F2F6F8" Foreground="#192F3D"
+        FontFamily="Segoe UI, Microsoft YaHei UI" FontSize="14" UseLayoutRounding="True">
     <Window.Resources>
-        <BooleanToVisibilityConverter x:Key="BooleanToVisibility"/>
-        <SolidColorBrush x:Key="BorderBrush" Color="#D7E1E8"/>
-        <SolidColorBrush x:Key="MutedText" Color="#4B6273"/>
-        <SolidColorBrush x:Key="Accent" Color="#086A60"/>
-
-        <Style TargetType="Button">
-            <Setter Property="Background" Value="White"/>
-            <Setter Property="Foreground" Value="#172B3A"/>
-            <Setter Property="BorderBrush" Value="{StaticResource BorderBrush}"/>
-            <Setter Property="BorderThickness" Value="1"/>
-            <Setter Property="Padding" Value="14,7"/>
-            <Setter Property="MinHeight" Value="35"/>
-            <Setter Property="Cursor" Value="Hand"/>
-            <Setter Property="Template">
-                <Setter.Value>
-                    <ControlTemplate TargetType="Button">
-                        <Border x:Name="ButtonBorder" CornerRadius="5"
-                                Background="{TemplateBinding Background}"
-                                BorderBrush="{TemplateBinding BorderBrush}"
-                                BorderThickness="{TemplateBinding BorderThickness}"
-                                Padding="{TemplateBinding Padding}">
-                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"
-                                              RecognizesAccessKey="True"/>
-                        </Border>
-                        <ControlTemplate.Triggers>
-                            <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="ButtonBorder" Property="Opacity" Value=".82"/>
-                                <Setter TargetName="ButtonBorder" Property="BorderBrush" Value="#7998A7"/>
-                            </Trigger>
-                            <Trigger Property="IsPressed" Value="True">
-                                <Setter TargetName="ButtonBorder" Property="Opacity" Value=".68"/>
-                            </Trigger>
-                            <Trigger Property="IsKeyboardFocused" Value="True">
-                                <Setter TargetName="ButtonBorder" Property="BorderBrush" Value="#265BB7"/>
-                            </Trigger>
-                            <Trigger Property="IsEnabled" Value="False">
-                                <Setter TargetName="ButtonBorder" Property="Background" Value="#E8EEF2"/>
-                                <Setter TargetName="ButtonBorder" Property="BorderBrush" Value="#D7E1E8"/>
-                                <Setter Property="Foreground" Value="#617786"/>
-                                <Setter Property="Cursor" Value="Arrow"/>
-                            </Trigger>
-                        </ControlTemplate.Triggers>
-                    </ControlTemplate>
-                </Setter.Value>
-            </Setter>
-        </Style>
-        <Style x:Key="PrimaryButton" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
-            <Setter Property="Background" Value="{StaticResource Accent}"/>
-            <Setter Property="BorderBrush" Value="{StaticResource Accent}"/>
-            <Setter Property="Foreground" Value="White"/>
-            <Setter Property="FontWeight" Value="SemiBold"/>
-        </Style>
-        <Style TargetType="TextBox">
-            <Setter Property="Padding" Value="8,0"/>
-            <Setter Property="MinHeight" Value="35"/>
-            <Setter Property="VerticalContentAlignment" Value="Center"/>
-            <Setter Property="BorderBrush" Value="{StaticResource BorderBrush}"/>
-            <Setter Property="Foreground" Value="#172B3A"/>
-        </Style>
-        <Style TargetType="DataGridColumnHeader">
-            <Setter Property="Background" Value="#EAF0F4"/>
-            <Setter Property="Foreground" Value="#344C5E"/>
-            <Setter Property="FontWeight" Value="SemiBold"/>
-            <Setter Property="Padding" Value="12,8"/>
-            <Setter Property="Height" Value="37"/>
-        </Style>
-        <Style TargetType="DataGridCell">
-            <Setter Property="Padding" Value="12,0"/>
-            <Setter Property="Template">
-                <Setter.Value>
-                    <ControlTemplate TargetType="DataGridCell">
-                        <Border Background="{TemplateBinding Background}" Padding="{TemplateBinding Padding}">
-                            <ContentPresenter VerticalAlignment="Center"/>
-                        </Border>
-                    </ControlTemplate>
-                </Setter.Value>
-            </Setter>
-        </Style>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <ResourceDictionary Source="InterfaceStyles.xaml"/>
+            </ResourceDictionary.MergedDictionaries>
+            <BooleanToVisibilityConverter x:Key="BooleanToVisibility"/>
+            <Style TargetType="DataGridColumnHeader">
+                <Setter Property="Height" Value="36"/>
+                <Setter Property="Foreground" Value="{StaticResource Muted}"/>
+                <Setter Property="Background" Value="#F4F7FA"/>
+                <Setter Property="FontSize" Value="13"/>
+                <Setter Property="Padding" Value="16,0"/>
+                <Setter Property="BorderThickness" Value="0"/>
+            </Style>
+            <Style TargetType="DataGridCell">
+                <Setter Property="Padding" Value="16,0"/>
+                <Setter Property="Foreground" Value="{StaticResource Ink}"/>
+                <Setter Property="Template">
+                    <Setter.Value>
+                        <ControlTemplate TargetType="DataGridCell">
+                            <Border Padding="{TemplateBinding Padding}" Background="Transparent">
+                                <ContentPresenter VerticalAlignment="Center"/>
+                            </Border>
+                        </ControlTemplate>
+                    </Setter.Value>
+                </Setter>
+            </Style>
+            <Style TargetType="DataGridRow">
+                <Setter Property="Background" Value="White"/>
+                <Style.Triggers>
+                    <Trigger Property="IsMouseOver" Value="True">
+                        <Setter Property="Background" Value="#F5FAFB"/>
+                    </Trigger>
+                    <Trigger Property="IsSelected" Value="True">
+                        <Setter Property="Background" Value="#DFF4F0"/>
+                    </Trigger>
+                </Style.Triggers>
+            </Style>
+            <Style x:Key="ToolbarAction" TargetType="Button" BasedOn="{StaticResource Quiet}">
+                <Setter Property="Foreground" Value="{StaticResource Ink}"/>
+                <Setter Property="FontSize" Value="13"/>
+                <Setter Property="Padding" Value="7,4"/>
+                <Setter Property="Margin" Value="2,0"/>
+            </Style>
+            <Style TargetType="TabItem">
+                <Setter Property="Foreground" Value="{StaticResource Muted}"/>
+                <Setter Property="FontSize" Value="15"/>
+                <Setter Property="Cursor" Value="Hand"/>
+                <Setter Property="Template">
+                    <Setter.Value>
+                        <ControlTemplate TargetType="TabItem">
+                            <Border x:Name="Indicator" Background="Transparent" BorderThickness="0,0,0,3"
+                                    Margin="0,0,22,0" Padding="2,4,2,1" Height="54">
+                                <ContentPresenter ContentSource="Header" VerticalAlignment="Center"/>
+                            </Border>
+                            <ControlTemplate.Triggers>
+                                <Trigger Property="IsMouseOver" Value="True">
+                                    <Setter Property="Foreground" Value="{StaticResource Accent}"/>
+                                </Trigger>
+                                <Trigger Property="IsSelected" Value="True">
+                                    <Setter Property="Foreground" Value="{StaticResource Accent}"/>
+                                    <Setter Property="FontWeight" Value="SemiBold"/>
+                                    <Setter TargetName="Indicator" Property="BorderBrush" Value="{StaticResource Accent}"/>
+                                </Trigger>
+                                <Trigger Property="IsKeyboardFocused" Value="True">
+                                    <Setter TargetName="Indicator" Property="Background" Value="#ECF6FA"/>
+                                </Trigger>
+                            </ControlTemplate.Triggers>
+                        </ControlTemplate>
+                    </Setter.Value>
+                </Setter>
+            </Style>
+            <Style x:Key="Count" TargetType="Border">
+                <Setter Property="Background" Value="#EBF0F4"/>
+                <Setter Property="Margin" Value="7,0,0,0"/>
+                <Setter Property="Padding" Value="6,1"/>
+                <Setter Property="CornerRadius" Value="7"/>
+                <Setter Property="VerticalAlignment" Value="Center"/>
+                <Style.Triggers>
+                    <DataTrigger Binding="{Binding IsSelected, RelativeSource={RelativeSource AncestorType=TabItem}}" Value="True">
+                        <Setter Property="Background" Value="#DAF3EB"/>
+                    </DataTrigger>
+                </Style.Triggers>
+            </Style>
+            <Style x:Key="TypeIcon" TargetType="TextBlock" BasedOn="{StaticResource Symbol}">
+                <Setter Property="Text" Value="&#xE8A5;"/>
+                <Setter Property="FontSize" Value="21"/>
+                <Setter Property="Foreground" Value="#64788A"/>
+                <Style.Triggers>
+                    <DataTrigger Binding="{Binding CategoryLabel}" Value="视频">
+                        <Setter Property="Text" Value="&#xE714;"/>
+                        <Setter Property="Foreground" Value="#7153C9"/>
+                    </DataTrigger>
+                    <DataTrigger Binding="{Binding CategoryLabel}" Value="音频">
+                        <Setter Property="Text" Value="&#xE8D6;"/>
+                        <Setter Property="Foreground" Value="#BD4774"/>
+                    </DataTrigger>
+                    <DataTrigger Binding="{Binding CategoryLabel}" Value="文档">
+                        <Setter Property="Text" Value="&#xE8A5;"/>
+                        <Setter Property="Foreground" Value="#3074BC"/>
+                    </DataTrigger>
+                    <DataTrigger Binding="{Binding CategoryLabel}" Value="图片">
+                        <Setter Property="Text" Value="&#xEB9F;"/>
+                        <Setter Property="Foreground" Value="#087F70"/>
+                    </DataTrigger>
+                    <DataTrigger Binding="{Binding CategoryLabel}" Value="压缩包">
+                        <Setter Property="Text" Value="&#xE7B8;"/>
+                        <Setter Property="Foreground" Value="#BA6C0C"/>
+                    </DataTrigger>
+                    <DataTrigger Binding="{Binding CategoryLabel}" Value="安装包">
+                        <Setter Property="Text" Value="&#xECAA;"/>
+                        <Setter Property="Foreground" Value="#326DA9"/>
+                    </DataTrigger>
+                </Style.Triggers>
+            </Style>
+        </ResourceDictionary>
     </Window.Resources>
 
-    <Grid Margin="28,24" FocusManager.FocusedElement="{Binding ElementName=LinkInput}">
+    <Grid Background="#F2F6F8" FocusManager.FocusedElement="{Binding ElementName=LinkInput}">
         <Grid.RowDefinitions>
-            <RowDefinition Height="Auto"/>
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="*"/>
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="Auto"/>
         </Grid.RowDefinitions>
+        <Border Background="#143644" Padding="24,14">
+            <DockPanel>
+                <Button DockPanel.Dock="Right" Command="{Binding DownloadSettingsCommand}"
+                        AutomationProperties.AutomationId="DownloadSettings" AutomationProperties.Name="下载设置"
+                        Foreground="White" Background="#254957" BorderBrush="#44626C" Padding="13,6">
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock Style="{StaticResource Symbol}" Text="&#xE713;" Margin="0,0,8,0"/>
+                        <TextBlock Text="下载设置"/>
+                    </StackPanel>
+                </Button>
+                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Margin="0,0,22,0">
+                    <TextBlock Style="{StaticResource Symbol}" Text="&#xE896;" Foreground="#68DEBC" Margin="0,0,8,0"/>
+                    <TextBlock Text="{Binding ActiveTask.SpeedText, FallbackValue='0 B/s', TargetNullValue='0 B/s'}"
+                               VerticalAlignment="Center" Foreground="White" FontWeight="SemiBold" FontSize="16"
+                               AutomationProperties.Name="当前下载速度" ToolTip="当前下载速度"/>
+                </StackPanel>
+                <StackPanel Orientation="Horizontal">
+                    <Image Width="34" Height="34" Source="Assets/DownloadTool.png" RenderOptions.BitmapScalingMode="HighQuality"/>
+                    <TextBlock Text="下载工具" Foreground="White" FontSize="21" FontWeight="SemiBold"
+                               Margin="11,0,0,0" VerticalAlignment="Center"/>
+                </StackPanel>
+            </DockPanel>
+        </Border>
 
-        <StackPanel Orientation="Horizontal" Margin="0,0,0,16">
-            <Image Width="34" Height="34" Margin="0,0,10,0" VerticalAlignment="Center"
-                   Source="Assets/DownloadTool.png" RenderOptions.BitmapScalingMode="HighQuality"/>
-            <TextBlock Text="下载工具" FontSize="29" FontWeight="SemiBold" VerticalAlignment="Center"/>
-        </StackPanel>
-
-        <Border Grid.Row="1" Background="White" BorderBrush="{StaticResource BorderBrush}"
-                BorderThickness="1" CornerRadius="8" Padding="16">
-            <Grid>
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="82"/>
-                    <ColumnDefinition Width="*"/>
-                    <ColumnDefinition Width="Auto"/>
-                    <ColumnDefinition Width="Auto"/>
-                    <ColumnDefinition Width="Auto"/>
-                </Grid.ColumnDefinitions>
-                <Grid.RowDefinitions>
-                    <RowDefinition Height="Auto"/>
-                    <RowDefinition Height="Auto"/>
-                    <RowDefinition Height="Auto"/>
-                    <RowDefinition Height="Auto"/>
-                </Grid.RowDefinitions>
-
-                <Label Content="下载链接" Target="{Binding ElementName=LinkInput}" Padding="0,8,0,0"
-                       VerticalAlignment="Top" FontWeight="SemiBold"/>
-                <TextBox x:Name="LinkInput" Grid.Column="1" Grid.ColumnSpan="3"
-                         AutomationProperties.AutomationId="LinkInput"
-                         Text="{Binding Link, UpdateSourceTrigger=PropertyChanged}"
-                         AcceptsReturn="True" Height="68" Padding="8,6" VerticalContentAlignment="Top"
-                         TextWrapping="Wrap" VerticalScrollBarVisibility="Auto"
-                         AutomationProperties.HelpText="每行一条 HTTP、HTTPS 或迅雷链接，按 Ctrl+Enter 提交。">
-                    <TextBox.InputBindings>
-                        <KeyBinding Key="Enter" Modifiers="Control" Command="{Binding AddDownloadCommand}"/>
-                    </TextBox.InputBindings>
-                </TextBox>
-                <Button Grid.Column="4" Margin="8,0,0,0" VerticalAlignment="Top"
-                        Content="添加下载" Command="{Binding AddDownloadCommand}"
-                        AutomationProperties.AutomationId="AddDownload" Style="{StaticResource PrimaryButton}"/>
-                <TextBlock Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="4" Margin="0,5,0,0"
-                           Text="每行一条 HTTP、HTTPS 或迅雷链接，按 Ctrl+Enter 开始下载" Foreground="{StaticResource MutedText}" FontSize="12"/>
-
-                <Label Grid.Row="2" Content="默认目录" Target="{Binding ElementName=FolderDisplay}" Margin="0,10,0,0"
-                       Padding="0" VerticalAlignment="Center" FontWeight="SemiBold"/>
-                <TextBox x:Name="FolderDisplay" Grid.Row="2" Grid.Column="1" Margin="0,10,0,0"
-                         Text="{Binding SaveFolder, Mode=OneWay}" IsReadOnly="True" Background="#F7FAFC"/>
-                <Button Grid.Row="2" Grid.Column="2" Margin="8,10,0,0" Content="选择目录" Command="{Binding ChooseFolderCommand}"/>
-                <Button Grid.Row="2" Grid.Column="3" Margin="8,10,0,0" Content="下载设置" Command="{Binding DownloadSettingsCommand}"
-                        AutomationProperties.AutomationId="DownloadSettings"/>
-                <Button Grid.Row="2" Grid.Column="4" Margin="8,10,0,0" Content="打开目录" Command="{Binding OpenFolderCommand}"
-                        ToolTip="打开选中已保存文件所在目录，或打开默认目录"/>
-
-                <TextBlock Grid.Row="3" Grid.Column="1" Grid.ColumnSpan="4" Text="{Binding InputMessage}"
-                           Foreground="#A13524" Margin="0,7,0,0" TextWrapping="Wrap">
+        <Border Grid.Row="1" Background="White" BorderBrush="{StaticResource Line}" BorderThickness="0,0,0,1" Padding="24,17,24,10">
+            <StackPanel>
+                <DockPanel>
+                    <Button DockPanel.Dock="Right" Margin="12,0,0,0" Width="138" Style="{StaticResource Primary}"
+                            Command="{Binding AddDownloadCommand}" AutomationProperties.AutomationId="AddDownload"
+                            AutomationProperties.Name="添加下载" ToolTip="添加下载 (Ctrl+Enter)">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Style="{StaticResource Symbol}" Text="&#xE710;" Margin="0,0,8,0"/>
+                            <TextBlock Text="添加下载" FontSize="15"/>
+                        </StackPanel>
+                    </Button>
+                    <Border CornerRadius="7" Background="#F7F9FB" BorderThickness="1" Padding="13,0,4,0">
+                        <Border.Style>
+                            <Style TargetType="Border">
+                                <Setter Property="BorderBrush" Value="{StaticResource Line}"/>
+                                <Style.Triggers>
+                                    <Trigger Property="IsKeyboardFocusWithin" Value="True">
+                                        <Setter Property="BorderBrush" Value="{StaticResource Accent}"/>
+                                    </Trigger>
+                                </Style.Triggers>
+                            </Style>
+                        </Border.Style>
+                        <DockPanel>
+                            <TextBlock Style="{StaticResource Symbol}" Text="&#xE71B;" Foreground="{StaticResource Muted}" Margin="0,0,11,0"/>
+                            <Grid>
+                                <TextBox x:Name="LinkInput" AutomationProperties.AutomationId="LinkInput"
+                                         AutomationProperties.Name="下载链接" Text="{Binding Link, UpdateSourceTrigger=PropertyChanged}"
+                                         Background="Transparent" BorderThickness="0" Padding="0,5" Foreground="{StaticResource Ink}"
+                                         VerticalContentAlignment="Center" AcceptsReturn="True" MinHeight="46" MaxHeight="91"
+                                         TextWrapping="Wrap" VerticalScrollBarVisibility="Auto"
+                                         AutomationProperties.HelpText="每行一条 HTTP、HTTPS 或迅雷链接，按 Ctrl+Enter 提交。">
+                                    <TextBox.InputBindings>
+                                        <KeyBinding Key="Enter" Modifiers="Control" Command="{Binding AddDownloadCommand}"/>
+                                    </TextBox.InputBindings>
+                                </TextBox>
+                                <TextBlock Text="粘贴 HTTP、HTTPS 或迅雷链接，每行一条" Margin="2,0" VerticalAlignment="Center"
+                                           IsHitTestVisible="False" Foreground="#697F8D" TextTrimming="CharacterEllipsis">
+                                    <TextBlock.Style>
+                                        <Style TargetType="TextBlock">
+                                            <Setter Property="Visibility" Value="Collapsed"/>
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding Text, ElementName=LinkInput}" Value="">
+                                                    <Setter Property="Visibility" Value="Visible"/>
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </TextBlock.Style>
+                                </TextBlock>
+                            </Grid>
+                        </DockPanel>
+                    </Border>
+                </DockPanel>
+                <DockPanel Margin="0,8,0,0">
+                    <ComboBox DockPanel.Dock="Right" x:Name="ThreadCountPicker" Width="99" Height="32" Background="#F6FAFB" BorderBrush="{StaticResource Line}"
+                              SelectedValue="{Binding ThreadCount, Mode=TwoWay}" ItemsSource="{Binding ThreadOptions}"
+                              SelectedValuePath="Count" DisplayMemberPath="Label" VerticalContentAlignment="Center"
+                              Padding="9,3" AutomationProperties.AutomationId="DownloadThreadCount"
+                              ToolTip="至少 8 MiB 且支持分段的新文件使用此线程数">
+                        <ComboBox.Template>
+                            <ControlTemplate TargetType="ComboBox">
+                                <Grid>
+                                    <ToggleButton x:Name="Picker" BorderBrush="{TemplateBinding BorderBrush}" Focusable="False" ClickMode="Press"
+                                                  IsChecked="{Binding IsDropDownOpen, Mode=TwoWay, RelativeSource={RelativeSource TemplatedParent}}">
+                                        <ToggleButton.Template>
+                                            <ControlTemplate TargetType="ToggleButton">
+                                                <Border CornerRadius="5" Background="#F7FAFC" BorderThickness="1" BorderBrush="{TemplateBinding BorderBrush}"/>
+                                            </ControlTemplate>
+                                        </ToggleButton.Template>
+                                    </ToggleButton>
+                                    <TextBlock Text="{Binding SelectedItem.Label, RelativeSource={RelativeSource TemplatedParent}}"
+                                               Margin="10,0,25,0" VerticalAlignment="Center" IsHitTestVisible="False"/>
+                                    <Path Data="M0 0 L4 4 8 0" Stroke="{StaticResource Muted}" StrokeThickness="1.4"
+                                          HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,10,0" IsHitTestVisible="False"/>
+                                    <Popup x:Name="PART_Popup" Placement="Bottom" IsOpen="{TemplateBinding IsDropDownOpen}" AllowsTransparency="True">
+                                        <Border MinWidth="{TemplateBinding ActualWidth}" BorderThickness="1" CornerRadius="5" Padding="3"
+                                                Background="White" BorderBrush="{StaticResource Line}">
+                                            <ScrollViewer MaxHeight="{TemplateBinding MaxDropDownHeight}">
+                                                <ItemsPresenter KeyboardNavigation.DirectionalNavigation="Contained"/>
+                                            </ScrollViewer>
+                                        </Border>
+                                    </Popup>
+                                </Grid>
+                                <ControlTemplate.Triggers>
+                                    <Trigger Property="IsMouseOver" Value="True">
+                                        <Setter TargetName="Picker" Property="BorderBrush" Value="{StaticResource Accent}"/>
+                                    </Trigger>
+                                    <Trigger Property="IsKeyboardFocusWithin" Value="True">
+                                        <Setter TargetName="Picker" Property="BorderBrush" Value="{StaticResource Accent}"/>
+                                    </Trigger>
+                                </ControlTemplate.Triggers>
+                            </ControlTemplate>
+                        </ComboBox.Template>
+                    </ComboBox>
+                    <Label DockPanel.Dock="Right" Content="下载线程" Target="{Binding ElementName=ThreadCountPicker}"
+                           VerticalAlignment="Center" Foreground="{StaticResource Muted}" Padding="12,0,10,0" FontSize="13"/>
+                    <Path Data="M1 4 Q1 2 3 2 H7 L10 5 H16 Q18 5 18 7 V14 Q18 16 16 16 H3 Q1 16 1 14 Z"
+                          Stroke="{StaticResource Muted}" StrokeThickness="1.4" StrokeLineJoin="Round"
+                          VerticalAlignment="Center" Margin="0,0,9,0"/>
+                    <TextBlock Text="默认目录" VerticalAlignment="Center" Foreground="{StaticResource Muted}" FontSize="13"/>
+                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Margin="8,0,12,0">
+                        <Button Content="更改" Command="{Binding ChooseFolderCommand}" Style="{StaticResource Quiet}"
+                                ToolTip="选择默认下载目录" AutomationProperties.Name="选择目录"/>
+                        <Button Content="打开目录" Command="{Binding OpenFolderCommand}" Style="{StaticResource Quiet}"
+                                ToolTip="打开选中已保存文件所在目录，或打开默认目录"/>
+                    </StackPanel>
+                    <TextBox x:Name="FolderDisplay" Text="{Binding SaveFolder, Mode=OneWay}" IsReadOnly="True"
+                             Background="Transparent" BorderThickness="0" VerticalContentAlignment="Center"
+                             ToolTip="{Binding SaveFolder}" Margin="8,0,0,0" Foreground="{StaticResource Ink}" FontSize="13"/>
+                </DockPanel>
+                <TextBlock Text="{Binding InputMessage}" Foreground="#AE372D" TextWrapping="Wrap">
                     <TextBlock.Style>
                         <Style TargetType="TextBlock">
+                            <Setter Property="Margin" Value="0,5,0,2"/>
                             <Style.Triggers>
                                 <DataTrigger Binding="{Binding InputMessage}" Value="">
                                     <Setter Property="Visibility" Value="Collapsed"/>
@@ -160,215 +275,317 @@
                         </Style>
                     </TextBlock.Style>
                 </TextBlock>
-            </Grid>
+            </StackPanel>
         </Border>
 
-        <DockPanel Grid.Row="2" Margin="0,17,0,8">
-            <TextBlock DockPanel.Dock="Left" Text="下载任务" Margin="0,0,12,0"
-                       VerticalAlignment="Center" FontSize="19" FontWeight="SemiBold"/>
-            <WrapPanel HorizontalAlignment="Right">
-                <Label Content="下载线程" Target="{Binding ElementName=ThreadCountPicker}"
-                       Padding="0" Margin="0,0,8,0" VerticalAlignment="Center"/>
-                <ComboBox x:Name="ThreadCountPicker" Width="92" Height="35" Margin="0,0,14,0"
-                          ItemsSource="{Binding ThreadOptions}" DisplayMemberPath="Label"
-                          SelectedValuePath="Count" SelectedValue="{Binding ThreadCount, Mode=TwoWay}"
-                          VerticalContentAlignment="Center" Padding="7,3"
-                          AutomationProperties.AutomationId="DownloadThreadCount"
-                          ToolTip="下载至少 8 MiB 且支持分段的新文件时使用所选线程数"/>
-                <Button Content="暂停" Command="{Binding PauseDownloadCommand}" AutomationProperties.AutomationId="PauseDownload"/>
-                <Button Content="继续" Command="{Binding ContinueDownloadCommand}" AutomationProperties.AutomationId="ContinueDownload" Margin="8,0,0,0"/>
-                <Button x:Name="PauseAllDownloadsButton" Content="暂停全部" Command="{Binding PauseAllDownloadsCommand}"
-                        AutomationProperties.AutomationId="PauseAllDownloads" Margin="8,0,0,0"/>
-                <Button x:Name="ContinueAllDownloadsButton" Content="继续全部" Command="{Binding ContinueAllDownloadsCommand}"
-                        AutomationProperties.AutomationId="ContinueAllDownloads" Margin="8,0,0,0"/>
-                <Button Content="取消选中任务" Command="{Binding CancelDownloadCommand}" Margin="8,0,0,0"/>
-                <Button x:Name="DeleteSelectedTasksButton" Content="删除选中任务" Command="{Binding DeleteSelectedTasksCommand}"
-                        AutomationProperties.AutomationId="DeleteSelectedTasks" Margin="8,0,0,0"
-                        ToolTip="移除所选任务记录，保留已保存的文件和可用断点"/>
-            </WrapPanel>
-        </DockPanel>
-
-        <Grid Grid.Row="3">
-            <Grid.RowDefinitions>
-                <RowDefinition Height="Auto"/>
-                <RowDefinition Height="*"/>
-            </Grid.RowDefinitions>
-            <TabControl x:Name="TaskLists" SelectedIndex="{Binding SelectedTaskListIndex, Mode=TwoWay}"
-                        AutomationProperties.Name="下载任务状态">
-                <TabControl.Template>
-                    <ControlTemplate TargetType="TabControl">
-                        <TabPanel IsItemsHost="True" KeyboardNavigation.TabNavigation="Once"/>
-                    </ControlTemplate>
-                </TabControl.Template>
-                <TabControl.ItemContainerStyle>
-                    <Style TargetType="TabItem">
-                        <Setter Property="Foreground" Value="{StaticResource MutedText}"/>
-                        <Setter Property="Padding" Value="14,6"/>
-                        <Setter Property="Template">
-                            <Setter.Value>
-                                <ControlTemplate TargetType="TabItem">
-                                    <Border x:Name="TabBorder" Padding="{TemplateBinding Padding}"
-                                            BorderBrush="Transparent" BorderThickness="1,1,1,0"
-                                            CornerRadius="5,5,0,0" Background="Transparent">
-                                        <ContentPresenter ContentSource="Header" RecognizesAccessKey="True"/>
+        <Border Grid.Row="2" Margin="20,16,20,0" Background="White" CornerRadius="10"
+                BorderBrush="{StaticResource Line}" BorderThickness="1">
+            <Grid>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="*"/>
+                </Grid.RowDefinitions>
+                <DockPanel Margin="16,0,10,0">
+                    <TabControl x:Name="TaskLists" SelectedIndex="{Binding SelectedTaskListIndex, Mode=TwoWay}"
+                                AutomationProperties.Name="下载任务状态">
+                        <TabControl.Template>
+                            <ControlTemplate TargetType="TabControl">
+                                <TabPanel IsItemsHost="True" KeyboardNavigation.TabNavigation="Once"/>
+                            </ControlTemplate>
+                        </TabControl.Template>
+                        <TabItem x:Name="InProgressTab" AutomationProperties.AutomationId="InProgressTasks" AutomationProperties.Name="下载中">
+                            <TabItem.Header>
+                                <StackPanel Orientation="Horizontal">
+                                    <TextBlock Text="下载中"/>
+                                    <Border Style="{StaticResource Count}">
+                                        <TextBlock x:Name="PendingCount" Text="{Binding InProgressTasks.Count}" FontSize="12"/>
                                     </Border>
-                                    <ControlTemplate.Triggers>
-                                        <Trigger Property="IsMouseOver" Value="True">
-                                            <Setter TargetName="TabBorder" Property="Background" Value="#EAF0F4"/>
-                                        </Trigger>
-                                        <Trigger Property="IsSelected" Value="True">
-                                            <Setter TargetName="TabBorder" Property="Background" Value="White"/>
-                                            <Setter TargetName="TabBorder" Property="BorderBrush" Value="{StaticResource BorderBrush}"/>
-                                            <Setter Property="Foreground" Value="{StaticResource Accent}"/>
-                                            <Setter Property="FontWeight" Value="SemiBold"/>
-                                        </Trigger>
-                                        <Trigger Property="IsKeyboardFocused" Value="True">
-                                            <Setter TargetName="TabBorder" Property="BorderBrush" Value="{StaticResource Accent}"/>
-                                        </Trigger>
-                                    </ControlTemplate.Triggers>
-                                </ControlTemplate>
-                            </Setter.Value>
-                        </Setter>
-                    </Style>
-                </TabControl.ItemContainerStyle>
-                <TabItem Header="下载中" AutomationProperties.AutomationId="InProgressTasks"/>
-                <TabItem x:Name="CompletedTaskTab" Header="下载完成" AutomationProperties.AutomationId="CompletedTasks"/>
-            </TabControl>
-            <DataGrid x:Name="TaskGrid" Grid.Row="1" AutomationProperties.AutomationId="DownloadTasks"
-                      AutomationProperties.Name="{Binding SelectedItem.Header, ElementName=TaskLists, StringFormat={}{0}任务列表}"
-                      ItemsSource="{Binding VisibleTasks}" SelectedItem="{Binding SelectedTask}"
-                      IsSynchronizedWithCurrentItem="False"
-                      AutoGenerateColumns="False" IsReadOnly="True" CanUserAddRows="False" CanUserSortColumns="False"
-                      CanUserReorderColumns="False" HeadersVisibility="Column" SelectionMode="Extended"
-                      SelectionChanged="OnTaskSelectionChanged"
-                      GridLinesVisibility="Horizontal" HorizontalGridLinesBrush="#E7EDF2"
-                      BorderBrush="{StaticResource BorderBrush}" BorderThickness="1"
-                      Background="White" RowBackground="White" AlternatingRowBackground="#F7FAFC"
-                      RowHeight="45" EnableRowVirtualization="True">
-                <DataGrid.Columns>
-                    <DataGridTemplateColumn Header="文件名" Width="5*" MinWidth="128">
-                        <DataGridTemplateColumn.CellTemplate>
-                            <DataTemplate>
-                                <TextBlock Text="{Binding FileName}" ToolTip="{Binding SavedPath}" TextTrimming="CharacterEllipsis"/>
-                            </DataTemplate>
-                        </DataGridTemplateColumn.CellTemplate>
-                    </DataGridTemplateColumn>
-                    <DataGridTemplateColumn Header="类别" Width="82" MinWidth="70">
-                        <DataGridTemplateColumn.CellTemplate>
-                            <DataTemplate>
-                                <TextBlock Text="{Binding CategoryLabel}"/>
-                            </DataTemplate>
-                        </DataGridTemplateColumn.CellTemplate>
-                    </DataGridTemplateColumn>
-                    <DataGridTemplateColumn Header="下载方式" Width="112">
-                        <DataGridTemplateColumn.CellTemplate>
-                            <DataTemplate>
-                                <Border CornerRadius="4" Padding="8,4" HorizontalAlignment="Left">
-                                    <Border.Style>
-                                        <Style TargetType="Border">
-                                            <Setter Property="Background" Value="#EDF2F5"/>
-                                            <Style.Triggers>
-                                                <DataTrigger Binding="{Binding HasParallelSegments}" Value="True">
-                                                    <Setter Property="Background" Value="#D6F2EB"/>
-                                                    <Setter Property="ToolTip" Value="各段并行下载，进度条从左到右、从上到下对应文件的各段"/>
-                                                </DataTrigger>
-                                            </Style.Triggers>
-                                        </Style>
-                                    </Border.Style>
-                                    <TextBlock Text="{Binding DownloadMethod}" FontSize="13">
+                                </StackPanel>
+                            </TabItem.Header>
+                        </TabItem>
+                        <TabItem x:Name="CompletedTaskTab" AutomationProperties.AutomationId="CompletedTasks" AutomationProperties.Name="下载完成">
+                            <TabItem.Header>
+                                <StackPanel Orientation="Horizontal">
+                                    <TextBlock Text="下载完成"/>
+                                    <Border Style="{StaticResource Count}">
+                                        <TextBlock x:Name="SavedCount" Text="{Binding CompletedTasks.Count}" FontSize="12"/>
+                                    </Border>
+                                </StackPanel>
+                            </TabItem.Header>
+                        </TabItem>
+                    </TabControl>
+                    <WrapPanel VerticalAlignment="Center" HorizontalAlignment="Right">
+                        <StackPanel Orientation="Horizontal">
+                            <StackPanel.Style>
+                                <Style TargetType="StackPanel">
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding IsSelected, ElementName=CompletedTaskTab}" Value="True">
+                                            <Setter Property="Visibility" Value="Collapsed"/>
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </StackPanel.Style>
+                            <Button x:Name="PauseAllDownloadsButton" Command="{Binding PauseAllDownloadsCommand}"
+                                    AutomationProperties.AutomationId="PauseAllDownloads" AutomationProperties.Name="暂停全部"
+                                    Style="{StaticResource ToolbarAction}">
+                                <StackPanel Orientation="Horizontal">
+                                    <TextBlock Style="{StaticResource Symbol}" Text="&#xE769;" Margin="0,0,5,0" FontSize="13"/>
+                                    <TextBlock Text="暂停全部"/>
+                                </StackPanel>
+                            </Button>
+                            <Button x:Name="ContinueAllDownloadsButton" Command="{Binding ContinueAllDownloadsCommand}"
+                                    AutomationProperties.AutomationId="ContinueAllDownloads" AutomationProperties.Name="继续全部"
+                                    Style="{StaticResource ToolbarAction}">
+                                <StackPanel Orientation="Horizontal">
+                                    <TextBlock Style="{StaticResource Symbol}" Text="&#xE768;" Margin="0,0,5,0" FontSize="13"/>
+                                    <TextBlock Text="继续全部"/>
+                                </StackPanel>
+                            </Button>
+                            <Border Width="1" Height="16" Background="{StaticResource Line}" Margin="6,0"/>
+                            <Button Style="{StaticResource ToolbarAction}" Content="取消任务" Command="{Binding CancelDownloadCommand}"
+                                    ToolTip="停止选中的任务并清除断点"/>
+                        </StackPanel>
+                        <Button x:Name="DeleteSelectedTasksButton" Command="{Binding DeleteSelectedTasksCommand}"
+                                AutomationProperties.AutomationId="DeleteSelectedTasks" AutomationProperties.Name="删除选中任务"
+                                ToolTip="移除选中记录，保留已保存文件和可用断点" Style="{StaticResource ToolbarAction}">
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Style="{StaticResource Symbol}" Text="&#xE74D;" FontSize="14" Margin="0,0,5,0"/>
+                                <TextBlock Text="删除选中"/>
+                            </StackPanel>
+                        </Button>
+                    </WrapPanel>
+                </DockPanel>
+
+                <DataGrid x:Name="TaskGrid" Grid.Row="1" AutomationProperties.AutomationId="DownloadTasks"
+                          AutomationProperties.Name="下载任务列表" SelectionChanged="OnTaskSelectionChanged"
+                          ItemsSource="{Binding VisibleTasks}" SelectedItem="{Binding SelectedTask}"
+                          IsSynchronizedWithCurrentItem="False" SelectionMode="Extended" SelectionUnit="FullRow"
+                          AutoGenerateColumns="False" IsReadOnly="True" CanUserAddRows="False" CanUserSortColumns="False"
+                          CanUserReorderColumns="False" HeadersVisibility="Column" EnableRowVirtualization="True"
+                          GridLinesVisibility="Horizontal" HorizontalGridLinesBrush="#EAF0F3" Background="White"
+                          RowHeight="58" BorderThickness="0" Margin="0,0,0,8">
+                    <DataGrid.Columns>
+                        <DataGridTemplateColumn Header="文件名" Width="5*" MinWidth="166">
+                            <DataGridTemplateColumn.CellTemplate>
+                                <DataTemplate>
+                                    <DockPanel>
+                                        <Grid Width="36" Height="36" Margin="0,0,12,0">
+                                            <Border Background="{Binding Foreground, ElementName=FileIcon}" Opacity=".10" CornerRadius="8"/>
+                                            <TextBlock x:Name="FileIcon" Style="{StaticResource TypeIcon}"/>
+                                        </Grid>
+                                        <StackPanel VerticalAlignment="Center">
+                                            <TextBlock Text="{Binding FileName}" ToolTip="{Binding FileName}" TextTrimming="CharacterEllipsis"
+                                                       FontWeight="SemiBold"/>
+                                            <StackPanel Orientation="Horizontal" Margin="0,3,0,0">
+                                                <TextBlock Text="{Binding CategoryLabel}" FontSize="12" Foreground="{StaticResource Muted}"/>
+                                                <StackPanel Orientation="Horizontal">
+                                                    <StackPanel.Style>
+                                                        <Style TargetType="StackPanel">
+                                                            <Style.Triggers>
+                                                                <DataTrigger Binding="{Binding State}" Value="Completed">
+                                                                    <Setter Property="Visibility" Value="Collapsed"/>
+                                                                </DataTrigger>
+                                                            </Style.Triggers>
+                                                        </Style>
+                                                    </StackPanel.Style>
+                                                    <TextBlock Text="·" Margin="7,0" Foreground="{StaticResource Muted}"/>
+                                                    <TextBlock Text="{Binding DownloadMethod}" FontSize="12" ToolTip="实际下载方式">
+                                                        <TextBlock.Style>
+                                                            <Style TargetType="TextBlock">
+                                                                <Setter Property="Foreground" Value="{StaticResource Muted}"/>
+                                                                <Style.Triggers>
+                                                                    <DataTrigger Binding="{Binding HasParallelSegments}" Value="True">
+                                                                        <Setter Property="Foreground" Value="{StaticResource Accent}"/>
+                                                                        <Setter Property="FontWeight" Value="SemiBold"/>
+                                                                    </DataTrigger>
+                                                                </Style.Triggers>
+                                                            </Style>
+                                                        </TextBlock.Style>
+                                                    </TextBlock>
+                                                </StackPanel>
+                                            </StackPanel>
+                                        </StackPanel>
+                                    </DockPanel>
+                                </DataTemplate>
+                            </DataGridTemplateColumn.CellTemplate>
+                        </DataGridTemplateColumn>
+                        <DataGridTemplateColumn Header="下载进度" Width="4*" MinWidth="182"
+                                                Visibility="{Binding IsSelected, Source={x:Reference InProgressTab}, Converter={StaticResource BooleanToVisibility}}">
+                            <DataGridTemplateColumn.CellTemplate>
+                                <DataTemplate>
+                                    <StackPanel>
+                                        <ProgressBar Height="6" Margin="0,0,0,6" Maximum="100"
+                                                     Value="{Binding Percentage, Mode=OneWay}" IsIndeterminate="{Binding IsIndeterminate}"
+                                                     Foreground="{StaticResource Accent}" Background="#DEE8ED" BorderThickness="0"
+                                                     AutomationProperties.Name="下载进度">
+                                            <ProgressBar.Style>
+                                                <Style TargetType="ProgressBar">
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding HasParallelSegments}" Value="True">
+                                                            <Setter Property="Visibility" Value="Collapsed"/>
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </ProgressBar.Style>
+                                        </ProgressBar>
+                                        <ItemsControl ItemsSource="{Binding Segments}" Margin="0,0,0,4">
+                                            <ItemsControl.Style>
+                                                <Style TargetType="ItemsControl">
+                                                    <Setter Property="Visibility" Value="Collapsed"/>
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding HasParallelSegments}" Value="True">
+                                                            <Setter Property="Visibility" Value="Visible"/>
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </ItemsControl.Style>
+                                            <ItemsControl.ItemsPanel>
+                                                <ItemsPanelTemplate>
+                                                    <UniformGrid Columns="{Binding DataContext.SegmentColumns,
+                                                        RelativeSource={RelativeSource AncestorType=ItemsControl}}"/>
+                                                </ItemsPanelTemplate>
+                                            </ItemsControl.ItemsPanel>
+                                            <ItemsControl.ItemTemplate>
+                                                <DataTemplate>
+                                                    <ProgressBar Height="6" Margin="0,0,3,2" Maximum="100" Value="{Binding Percentage, Mode=OneWay}"
+                                                                 Foreground="{StaticResource Accent}" Background="#DEE8ED" BorderThickness="0"
+                                                                 ToolTip="{Binding Description}" AutomationProperties.Name="{Binding Description}"/>
+                                                </DataTemplate>
+                                            </ItemsControl.ItemTemplate>
+                                        </ItemsControl>
+                                        <TextBlock Text="{Binding ProgressText}" ToolTip="{Binding ProgressText}" FontSize="12" Foreground="{StaticResource Muted}" TextTrimming="CharacterEllipsis"/>
+                                    </StackPanel>
+                                </DataTemplate>
+                            </DataGridTemplateColumn.CellTemplate>
+                        </DataGridTemplateColumn>
+                        <DataGridTemplateColumn Header="保存位置" Width="4*" MinWidth="194"
+                                                Visibility="{Binding IsSelected, Source={x:Reference CompletedTaskTab}, Converter={StaticResource BooleanToVisibility}}">
+                            <DataGridTemplateColumn.CellTemplate>
+                                <DataTemplate>
+                                    <TextBlock Text="{Binding SavedPath}" ToolTip="{Binding SavedPath}" TextTrimming="CharacterEllipsis"
+                                               FontSize="13" Foreground="{StaticResource Muted}"/>
+                                </DataTemplate>
+                            </DataGridTemplateColumn.CellTemplate>
+                        </DataGridTemplateColumn>
+                        <DataGridTemplateColumn Header="状态" Width="2*" MinWidth="106">
+                            <DataGridTemplateColumn.CellTemplate>
+                                <DataTemplate>
+                                    <TextBlock Text="{Binding StatusText}" ToolTip="{Binding StatusText}" TextWrapping="Wrap"
+                                               FontSize="13" MaxHeight="40" TextTrimming="CharacterEllipsis">
                                         <TextBlock.Style>
                                             <Style TargetType="TextBlock">
-                                                <Setter Property="Foreground" Value="{StaticResource MutedText}"/>
+                                                <Setter Property="Foreground" Value="{StaticResource Muted}"/>
                                                 <Style.Triggers>
-                                                    <DataTrigger Binding="{Binding HasParallelSegments}" Value="True">
-                                                        <Setter Property="Foreground" Value="#07564D"/>
+                                                    <DataTrigger Binding="{Binding State}" Value="Downloading">
+                                                        <Setter Property="Foreground" Value="{StaticResource Accent}"/>
                                                         <Setter Property="FontWeight" Value="SemiBold"/>
+                                                    </DataTrigger>
+                                                    <DataTrigger Binding="{Binding State}" Value="Paused">
+                                                        <Setter Property="Foreground" Value="#9B630C"/>
+                                                    </DataTrigger>
+                                                    <DataTrigger Binding="{Binding State}" Value="Failed">
+                                                        <Setter Property="Foreground" Value="#B33738"/>
+                                                    </DataTrigger>
+                                                    <DataTrigger Binding="{Binding StatusText}" Value="已保存">
+                                                        <Setter Property="Foreground" Value="{StaticResource Accent}"/>
                                                     </DataTrigger>
                                                 </Style.Triggers>
                                             </Style>
                                         </TextBlock.Style>
                                     </TextBlock>
-                                </Border>
-                            </DataTemplate>
-                        </DataGridTemplateColumn.CellTemplate>
-                    </DataGridTemplateColumn>
-                    <DataGridTemplateColumn Header="进度" Width="4*" MinWidth="166">
-                        <DataGridTemplateColumn.CellTemplate>
-                            <DataTemplate>
-                                <StackPanel>
-                                    <ProgressBar Height="7" Margin="0,0,0,4" Maximum="100"
-                                                 Value="{Binding Percentage, Mode=OneWay}" IsIndeterminate="{Binding IsIndeterminate}"
-                                                 Foreground="{StaticResource Accent}" Background="#DEE8ED" BorderThickness="0"
-                                                 AutomationProperties.Name="下载进度">
-                                        <ProgressBar.Style>
-                                            <Style TargetType="ProgressBar">
-                                                <Style.Triggers>
-                                                    <DataTrigger Binding="{Binding HasParallelSegments}" Value="True">
-                                                        <Setter Property="Visibility" Value="Collapsed"/>
-                                                    </DataTrigger>
-                                                </Style.Triggers>
-                                            </Style>
-                                        </ProgressBar.Style>
-                                    </ProgressBar>
-                                    <ItemsControl ItemsSource="{Binding Segments}" Margin="0,0,0,4">
-                                        <ItemsControl.Style>
-                                            <Style TargetType="ItemsControl">
+                                </DataTemplate>
+                            </DataGridTemplateColumn.CellTemplate>
+                        </DataGridTemplateColumn>
+                        <DataGridTemplateColumn Header="操作" Width="102">
+                            <DataGridTemplateColumn.CellTemplate>
+                                <DataTemplate>
+                                    <Button Click="OnTaskActionClick" HorizontalAlignment="Left" Margin="-6,0,0,0" FontSize="13">
+                                        <Button.Style>
+                                            <Style TargetType="Button" BasedOn="{StaticResource Quiet}">
                                                 <Setter Property="Visibility" Value="Collapsed"/>
                                                 <Style.Triggers>
-                                                    <DataTrigger Binding="{Binding HasParallelSegments}" Value="True">
+                                                    <DataTrigger Binding="{Binding State}" Value="Downloading">
                                                         <Setter Property="Visibility" Value="Visible"/>
+                                                        <Setter Property="Content" Value="暂停"/>
+                                                        <Setter Property="AutomationProperties.AutomationId" Value="PauseDownload"/>
+                                                        <Setter Property="Tag" Value="{Binding DataContext.PauseDownloadCommand, RelativeSource={RelativeSource AncestorType=DataGrid}}"/>
+                                                    </DataTrigger>
+                                                    <DataTrigger Binding="{Binding State}" Value="Paused">
+                                                        <Setter Property="Visibility" Value="Visible"/>
+                                                        <Setter Property="Content" Value="继续"/>
+                                                        <Setter Property="AutomationProperties.AutomationId" Value="ContinueDownload"/>
+                                                        <Setter Property="Tag" Value="{Binding DataContext.ContinueDownloadCommand, RelativeSource={RelativeSource AncestorType=DataGrid}}"/>
+                                                    </DataTrigger>
+                                                    <DataTrigger Binding="{Binding State}" Value="Failed">
+                                                        <Setter Property="Visibility" Value="Visible"/>
+                                                        <Setter Property="Content" Value="重试"/>
+                                                        <Setter Property="AutomationProperties.AutomationId" Value="ContinueDownload"/>
+                                                        <Setter Property="Tag" Value="{Binding DataContext.ContinueDownloadCommand, RelativeSource={RelativeSource AncestorType=DataGrid}}"/>
+                                                    </DataTrigger>
+                                                    <DataTrigger Binding="{Binding State}" Value="Completed">
+                                                        <Setter Property="Visibility" Value="Visible"/>
+                                                        <Setter Property="Content" Value="打开目录"/>
+                                                        <Setter Property="AutomationProperties.AutomationId" Value="OpenFolder"/>
+                                                        <Setter Property="Tag" Value="{Binding DataContext.OpenFolderCommand, RelativeSource={RelativeSource AncestorType=DataGrid}}"/>
                                                     </DataTrigger>
                                                 </Style.Triggers>
                                             </Style>
-                                        </ItemsControl.Style>
-                                        <ItemsControl.ItemsPanel>
-                                            <ItemsPanelTemplate>
-                                                <UniformGrid Columns="{Binding DataContext.SegmentColumns,
-                                                    RelativeSource={RelativeSource AncestorType=ItemsControl}}"/>
-                                            </ItemsPanelTemplate>
-                                        </ItemsControl.ItemsPanel>
-                                        <ItemsControl.ItemTemplate>
-                                            <DataTemplate>
-                                                <ProgressBar Height="6" Margin="0,0,3,2" Maximum="100" Value="{Binding Percentage, Mode=OneWay}"
-                                                             Foreground="{StaticResource Accent}" Background="#DEE8ED" BorderThickness="0"
-                                                             ToolTip="{Binding Description}" AutomationProperties.Name="{Binding Description}"/>
-                                            </DataTemplate>
-                                        </ItemsControl.ItemTemplate>
-                                    </ItemsControl>
-                                    <TextBlock Text="{Binding ProgressText}" FontSize="12" TextTrimming="CharacterEllipsis"/>
-                                </StackPanel>
-                            </DataTemplate>
-                        </DataGridTemplateColumn.CellTemplate>
-                    </DataGridTemplateColumn>
-                    <DataGridTemplateColumn Header="状态" Width="3*" MinWidth="148">
-                        <DataGridTemplateColumn.CellTemplate>
-                            <DataTemplate>
-                                <TextBlock Text="{Binding StatusText}" ToolTip="{Binding StatusText}" TextTrimming="CharacterEllipsis"/>
-                            </DataTemplate>
-                        </DataGridTemplateColumn.CellTemplate>
-                    </DataGridTemplateColumn>
-                </DataGrid.Columns>
-            </DataGrid>
-            <TextBlock Grid.Row="1" HorizontalAlignment="Center" VerticalAlignment="Center"
-                       Foreground="{StaticResource MutedText}" Margin="0,37,0,0" IsHitTestVisible="False">
-                <TextBlock.Style>
-                    <Style TargetType="TextBlock">
-                        <Setter Property="Text" Value="暂无下载任务"/>
-                        <Setter Property="Visibility" Value="Collapsed"/>
-                        <Style.Triggers>
-                            <DataTrigger Binding="{Binding IsSelected, ElementName=CompletedTaskTab}" Value="True">
-                                <Setter Property="Text" Value="暂无已完成的下载"/>
-                            </DataTrigger>
-                            <DataTrigger Binding="{Binding HasItems, ElementName=TaskGrid}" Value="False">
-                                <Setter Property="Visibility" Value="Visible"/>
-                            </DataTrigger>
-                        </Style.Triggers>
-                    </Style>
-                </TextBlock.Style>
-            </TextBlock>
-        </Grid>
+                                        </Button.Style>
+                                    </Button>
+                                </DataTemplate>
+                            </DataGridTemplateColumn.CellTemplate>
+                        </DataGridTemplateColumn>
+                    </DataGrid.Columns>
+                </DataGrid>
 
-        <Border Grid.Row="4" Margin="0,8,0,0" Background="#FFF4DD" BorderBrush="#E2C48B"
+                <StackPanel Grid.Row="1" HorizontalAlignment="Center" VerticalAlignment="Center"
+                            IsHitTestVisible="False" Margin="0,30,0,0">
+                    <StackPanel.Style>
+                        <Style TargetType="StackPanel">
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding HasItems, ElementName=TaskGrid}" Value="True">
+                                    <Setter Property="Visibility" Value="Collapsed"/>
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </StackPanel.Style>
+                    <Viewbox Width="50" Height="50">
+                        <Grid Width="64" Height="64">
+                            <Ellipse Fill="#E2F5EF"/>
+                            <Path Stroke="{StaticResource Accent}" StrokeThickness="2.6" StrokeLineJoin="Round"
+                                  StrokeStartLineCap="Round" StrokeEndLineCap="Round">
+                                <Path.Style>
+                                    <Style TargetType="Path">
+                                        <Setter Property="Data" Value="M32 16 V36 M23 28 L32 37 41 28 M17 38 V43 Q17 47 21 47 H43 Q47 47 47 43 V38"/>
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding IsSelected, ElementName=CompletedTaskTab}" Value="True">
+                                                <Setter Property="Data" Value="M18 33 L28 43 47 22"/>
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </Path.Style>
+                            </Path>
+                        </Grid>
+                    </Viewbox>
+                    <TextBlock HorizontalAlignment="Center" FontSize="16" FontWeight="SemiBold" Margin="0,8,0,0">
+                        <TextBlock.Style>
+                            <Style TargetType="TextBlock">
+                                <Setter Property="Text" Value="暂无下载任务"/>
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding IsSelected, ElementName=CompletedTaskTab}" Value="True">
+                                        <Setter Property="Text" Value="暂无已完成的下载"/>
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </TextBlock.Style>
+                    </TextBlock>
+                    <TextBlock Text="在上方粘贴链接，按 Ctrl+Enter 开始下载" FontSize="13" Margin="0,6,0,0"
+                               Foreground="{StaticResource Muted}" Visibility="{Binding IsSelected, ElementName=InProgressTab, Converter={StaticResource BooleanToVisibility}}"/>
+                </StackPanel>
+            </Grid>
+        </Border>
+
+        <Border Grid.Row="3" Margin="20,8,20,0" Background="#FFF4DD" BorderBrush="#E2C48B"
                 BorderThickness="1" CornerRadius="6" Padding="10,6">
             <Border.Style>
                 <Style TargetType="Border">
@@ -388,19 +605,26 @@
             </DockPanel>
         </Border>
 
-        <Border Grid.Row="5" Margin="0,12,0,0" BorderBrush="{StaticResource BorderBrush}" BorderThickness="1"
-                Background="#EAF0F4" CornerRadius="6" Padding="12,9">
-            <DockPanel LastChildFill="True">
-                <Button DockPanel.Dock="Right" Content="复制 RPC 密钥" Command="{Binding CopyRpcSecretCommand}"
-                        AutomationProperties.AutomationId="CopyRpcSecret" Margin="16,0,0,0"/>
-                <TextBlock DockPanel.Dock="Right" Text="{Binding RpcStatus}" Foreground="{StaticResource MutedText}"
-                           VerticalAlignment="Center" AutomationProperties.AutomationId="RpcStatus"/>
-                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                    <TextBlock Text="FerryLink" FontWeight="SemiBold" Margin="0,0,12,0"/>
-                    <TextBlock Text="{Binding RpcEndpoint}" FontFamily="Consolas" FontSize="13"
-                               VerticalAlignment="Center" Foreground="{StaticResource MutedText}"/>
-                </StackPanel>
-            </DockPanel>
-        </Border>
+        <DockPanel Grid.Row="4" Margin="24,5,20,6" TextElement.FontSize="12">
+            <Button DockPanel.Dock="Right" Style="{StaticResource Quiet}" Content="复制 RPC 密钥" Command="{Binding CopyRpcSecretCommand}"
+                    AutomationProperties.AutomationId="CopyRpcSecret" Margin="14,0,0,0"/>
+            <TextBlock DockPanel.Dock="Right" Text="{Binding RpcEndpoint}" FontFamily="Consolas" FontSize="13"
+                       VerticalAlignment="Center" Foreground="{StaticResource Muted}"/>
+            <Ellipse Width="8" Height="8" Margin="0,0,8,0">
+                <Ellipse.Style>
+                    <Style TargetType="Ellipse">
+                        <Setter Property="Fill" Value="#D79B3B"/>
+                        <Style.Triggers>
+                            <DataTrigger Binding="{Binding IsRpcReady}" Value="True">
+                                <Setter Property="Fill" Value="#15A37D"/>
+                            </DataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </Ellipse.Style>
+            </Ellipse>
+            <TextBlock Text="FerryLink" VerticalAlignment="Center" FontWeight="SemiBold" Margin="0,0,9,0"/>
+            <TextBlock Text="{Binding RpcStatus}" ToolTip="{Binding RpcStatus}" TextTrimming="CharacterEllipsis"
+                       Foreground="{StaticResource Muted}" VerticalAlignment="Center" AutomationProperties.AutomationId="RpcStatus"/>
+        </DockPanel>
     </Grid>
 </Window>

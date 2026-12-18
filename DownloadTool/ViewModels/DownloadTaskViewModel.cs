@@ -64,6 +64,7 @@ internal sealed class DownloadTaskViewModel : ObservableObject
     private DownloadState _state;
     private string _fileName;
     private string _statusText = "排队中";
+    private string _speedText = "0 B/s";
     private string _progressText = "—";
     private double _percentage;
     private bool _isIndeterminate;
@@ -86,6 +87,7 @@ internal sealed class DownloadTaskViewModel : ObservableObject
     public bool HasParallelSegments => _segments.Count > 1;
     public int SegmentColumns => Math.Min(_segments.Count, 8);
     public string StatusText => _statusText;
+    public string SpeedText => _speedText;
     public string ProgressText => _progressText;
     public double Percentage => _percentage;
     public bool IsIndeterminate => _isIndeterminate;
@@ -129,8 +131,8 @@ internal sealed class DownloadTaskViewModel : ObservableObject
         if (State == DownloadState.Downloading)
         {
             SetProperty(ref _isIndeterminate, !progress.TotalBytes.HasValue, nameof(IsIndeterminate));
-            string speed = progress.BytesPerSecond > 0 ? $" · {FormatBytes((long)progress.BytesPerSecond)}/s" : "";
-            string status = HasParallelSegments && progress.BytesReceived == progress.TotalBytes ? "正在合并" : $"下载中{speed}";
+            SetProperty(ref _speedText, $"{FormatBytes((long)progress.BytesPerSecond)}/s", nameof(SpeedText));
+            string status = HasParallelSegments && progress.BytesReceived == progress.TotalBytes ? "正在合并" : "下载中";
             SetProperty(ref _statusText, status, nameof(StatusText));
         }
         UpdateProgressText(progress);
@@ -239,6 +241,7 @@ internal sealed class DownloadTaskViewModel : ObservableObject
         SetProperty(ref _statusText, statusText, nameof(StatusText));
         if (state != DownloadState.Downloading)
         {
+            SetProperty(ref _speedText, "0 B/s", nameof(SpeedText));
             SetProperty(ref _isIndeterminate, false, nameof(IsIndeterminate));
         }
         CommandManager.InvalidateRequerySuggested();

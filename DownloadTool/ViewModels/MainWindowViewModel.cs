@@ -86,6 +86,11 @@ internal sealed class MainWindowViewModel : ObservableObject
 
     public ICollectionView VisibleTasks => SelectedTaskListIndex == 1 ? _completedTasks : _inProgressTasks;
 
+    public ListCollectionView InProgressTasks => _inProgressTasks;
+    public ListCollectionView CompletedTasks => _completedTasks;
+    public DownloadTaskViewModel? ActiveTask => _activeTask;
+    public bool IsRpcReady => _rpcSecret is not null;
+
     public int SelectedTaskListIndex
     {
         get => _selectedTaskListIndex;
@@ -229,6 +234,7 @@ internal sealed class MainWindowViewModel : ObservableObject
     public void SetRpcReady(string secret)
     {
         _rpcSecret = secret;
+        NotifyPropertyChanged(nameof(IsRpcReady));
         RpcStatus = "本机服务已就绪";
         CommandManager.InvalidateRequerySuggested();
     }
@@ -705,7 +711,7 @@ internal sealed class MainWindowViewModel : ObservableObject
         while (!_stopping && Tasks.FirstOrDefault(task => task.State == DownloadState.Queued) is { } task)
         {
             using var cancellation = new CancellationTokenSource();
-            _activeTask = task;
+            SetProperty(ref _activeTask, task, nameof(ActiveTask));
             _activeCancellation = cancellation;
             try
             {
@@ -755,7 +761,7 @@ internal sealed class MainWindowViewModel : ObservableObject
             }
             finally
             {
-                _activeTask = null;
+                SetProperty(ref _activeTask, null, nameof(ActiveTask));
                 _activeCancellation = null;
                 if (task == _taskPendingDeletion)
                 {

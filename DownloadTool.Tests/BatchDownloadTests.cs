@@ -167,6 +167,9 @@ internal static class BatchDownloadTests
             await Dispatcher.Yield(DispatcherPriority.Loaded);
             var lists = window.FindName("TaskLists") as TabControl
                 ?? throw new InvalidOperationException("下载任务应按两个选项卡分开显示");
+            var pendingCount = window.FindName("PendingCount") as TextBlock;
+            var savedCount = window.FindName("SavedCount") as TextBlock;
+            Require(pendingCount?.Text == "3" && savedCount?.Text == "1", "两个标签应分别显示当前队列与历史记录数量");
             Require(lists.SelectedIndex == 0 && grid.Items.Cast<DownloadTaskViewModel>().SequenceEqual([active, queued, preserved]),
                 "默认下载中列表应按原顺序显示下载中和排队任务");
             grid.SelectedItems.Add(queued);
@@ -174,6 +177,9 @@ internal static class BatchDownloadTests
             await Dispatcher.Yield(DispatcherPriority.Loaded);
             Require(grid.Items.Cast<DownloadTaskViewModel>().SequenceEqual([finished]) && !delete.CanExecute(null),
                 "切换到下载完成后只显示已保存的任务并清除原选择");
+            Require(grid.Columns.Any(column => column.Visibility == System.Windows.Visibility.Visible && column.Header?.ToString() == "保存位置") &&
+                grid.Columns.All(column => column.Visibility != System.Windows.Visibility.Visible || column.Header?.ToString() != "下载进度"),
+                "已完成列表应展示保存位置并收起进度列");
             grid.SelectedItems.Add(finished);
             Require(delete.CanExecute(null) && !model.CancelDownloadCommand.CanExecute(null),
                 "已完成记录可以删除，不能取消下载");
@@ -192,6 +198,9 @@ internal static class BatchDownloadTests
                 "删除应停止正在传输的所选任务，跳过已删除的排队任务，并继续其余任务");
             await Dispatcher.Yield(DispatcherPriority.Loaded);
             Require(grid.Items.IsEmpty, "任务完成后应移出当前列表");
+            Require(pendingCount!.Text == "0" && savedCount!.Text == "1", "删除及下载完成后应同步更新数量");
+            Require(grid.Columns.Any(column => column.Visibility == System.Windows.Visibility.Visible && column.Header?.ToString() == "下载进度"),
+                "切回下载中后应重新展示进度");
             lists.SelectedIndex = 1;
             await Dispatcher.Yield(DispatcherPriority.Loaded);
             Require(grid.Items.Cast<DownloadTaskViewModel>().SequenceEqual([preserved]), "任务完成后应进入下载完成列表");
